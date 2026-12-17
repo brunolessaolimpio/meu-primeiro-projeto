@@ -641,7 +641,7 @@
               <li>Apoie o documento numa superfície plana e de cor diferente do papel — é assim que a detecção automática encontra as bordas.</li>
               <li>Evite sombra do celular sobre o papel — luz de janela de lado funciona bem.</li>
               <li>Segure o celular bem de frente e preencha o quadro. Quando o contorno amarelo abraçar o documento, pode capturar.</li>
-              <li>Para texto, o filtro <strong>Documento</strong> clareia o papel e reforça as letras.</li>
+              <li>As páginas entram no padrão <strong>Original</strong>, sem filtro. Se precisar, troque a aparência no editor — para texto, o filtro <strong>Documento</strong> clareia o papel e reforça as letras.</li>
             </ol>
           </section>
         </div>
@@ -810,16 +810,21 @@
           downloadUrlRevokeDelayMs: 4000
         });
 
-        /** Filtro aplicado automaticamente a toda página nova. */
-        const DEFAULT_FILTER_ID = "documento";
+        /**
+         * Filtro aplicado automaticamente a toda página nova: "original",
+         * ou seja, a foto entra do jeito que foi tirada, sem nenhum filtro.
+         * Quem quiser clarear o papel ou reforçar as letras troca a
+         * aparência da página no editor, página por página.
+         */
+        const DEFAULT_FILTER_ID = "original";
 
         /** Filtros de aparência oferecidos no editor, na ordem dos botões. */
         const PAGE_FILTERS = Object.freeze([
+          { id: "original", label: "Original" },
           { id: "documento", label: "Documento" },
           { id: "pb", label: "Preto e branco" },
           { id: "cinza", label: "Cinza" },
-          { id: "cor", label: "Cor viva" },
-          { id: "original", label: "Original" }
+          { id: "cor", label: "Cor viva" }
         ]);
 
         /**
