@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://brunolessaolimpio.github.io/meu-primeiro-projeto/sitemap.xml

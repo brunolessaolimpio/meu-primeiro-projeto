@@ -68,6 +68,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#0b0e14" />
+    <!-- Segurança para o site público: a política abaixo só permite carregar
+         recursos do próprio site e da fonte do Google; imagens e o PDF são
+         gerados no aparelho (blob:/data:). Nenhum documento sai do aparelho,
+         e mesmo que algo tente injetar código na página, ele é bloqueado. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
     <!-- Instalável como aplicativo (PWA): manifesto e ícones em assets/.
          No Android/Chrome aparece "Instalar aplicativo"; no iPhone/Safari,
          "Adicionar à Tela de Início". Instalado, abre em tela cheia, sem
@@ -80,6 +86,38 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Scanner" />
     <meta name="description" content="Digitalize documentos com a câmera do celular, posicione as bordas manualmente arrastando os cantos e gere o PDF no próprio aparelho." />
+    <!-- Preparação para o site real (GitHub Pages): endereço oficial,
+         indexação no Google e prévia bonita ao compartilhar o link no
+         WhatsApp e nas redes sociais. -->
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://brunolessaolimpio.github.io/meu-primeiro-projeto/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:site_name" content="Scanner de Documentos" />
+    <meta property="og:title" content="Scanner de Documentos — digitalize e gere PDF pelo celular" />
+    <meta property="og:description" content="Fotografe o documento, posicione as bordas manualmente, escaneie várias páginas em sequência e gere um PDF de até 1 MB, pronto para enviar pelo WhatsApp. Tudo no próprio aparelho, sem enviar nada para servidor." />
+    <meta property="og:url" content="https://brunolessaolimpio.github.io/meu-primeiro-projeto/" />
+    <meta property="og:image" content="https://brunolessaolimpio.github.io/meu-primeiro-projeto/assets/icon-512.png" />
+    <meta property="og:image:alt" content="Ícone do Scanner de Documentos" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Scanner de Documentos — digitalize e gere PDF pelo celular" />
+    <meta name="twitter:description" content="Fotografe, ajuste as bordas na mão e gere o PDF no próprio aparelho, pronto para o WhatsApp." />
+    <meta name="twitter:image" content="https://brunolessaolimpio.github.io/meu-primeiro-projeto/assets/icon-512.png" />
+    <!-- Dados estruturados: ajudam o Google a entender que isto é um
+         aplicativo web gratuito de produtividade. -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Scanner de Documentos",
+        "url": "https://brunolessaolimpio.github.io/meu-primeiro-projeto/",
+        "description": "Digitalize documentos com a câmera do celular, posicione as bordas manualmente e gere o PDF no próprio aparelho.",
+        "applicationCategory": "ProductivityApplication",
+        "operatingSystem": "Web",
+        "inLanguage": "pt-BR",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "BRL" }
+      }
+    </script>
     <title>Scanner de Documentos</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -792,6 +830,13 @@
     </style>
   </head>
   <body>
+    <noscript>
+      <p style="margin: 24px; font-family: sans-serif; line-height: 1.5">
+        O Scanner de Documentos precisa de JavaScript para fotografar,
+        ajustar as bordas e gerar o PDF no seu aparelho. Ative o JavaScript
+        no navegador e recarregue a página.
+      </p>
+    </noscript>
     <div class="app">
       <!-- Tela de abertura (splash), como a dos aplicativos: aparece por
            um instante e some sozinha; tocar nela também fecha. -->
