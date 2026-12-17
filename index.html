@@ -3,8 +3,10 @@
   ============================================================================
   Scanner de Documentos
   ============================================================================
-  Aplicativo web que fotografa documentos com a câmera do celular, detecta
-  as bordas do papel automaticamente, corrige a perspectiva e gera um único
+  Aplicativo web que fotografa documentos com a câmera do celular, deixa a
+  pessoa posicionar as bordas do papel manualmente depois de cada foto (a
+  detecção automática só sugere o ponto de partida, e pode virar o modo
+  padrão num toque), corrige a perspectiva e gera um único
   PDF com todas as páginas — tudo processado no próprio aparelho, sem enviar
   nenhuma imagem para servidor algum. O PDF pode ser nomeado antes de gerar,
   comprimido para no máximo 1 MB, enviado pelo WhatsApp e fica salvo num
@@ -45,7 +47,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="description" content="Digitalize documentos com a câmera do celular, com detecção automática de bordas e geração de PDF no próprio aparelho." />
+    <meta name="description" content="Digitalize documentos com a câmera do celular, posicione as bordas manualmente arrastando os cantos e gere o PDF no próprio aparelho." />
     <link rel="icon" href="data:," />
     <title>Scanner de Documentos</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -145,6 +147,27 @@
       .big-btn.primary .s { color: inherit; opacity: 0.82; }
       .big-btn.pulse { border-color: var(--amber); box-shadow: 0 0 0 3px color-mix(in srgb, var(--amber) 45%, transparent); }
       label.big-btn { cursor: pointer; }
+
+      /* Escolha de como as bordas são colocadas: manual (padrão — depois
+         de cada foto a pessoa arrasta os cantos) ou automática. */
+      .edges-mode {
+        display: flex; flex-wrap: wrap; align-items: center;
+        justify-content: space-between; gap: 10px 16px;
+        margin-top: 12px; padding: 14px 16px;
+        background: var(--surface); border: 1px solid var(--line);
+        border-radius: var(--radius); box-shadow: var(--shadow);
+      }
+      .edges-mode .t { font-weight: 700; font-size: 1rem; }
+      .edges-mode p { margin: 3px 0 0; color: var(--muted); font-size: 0.87rem; line-height: 1.4; max-width: 30rem; }
+      .segmented {
+        display: flex; flex: 0 0 auto; padding: 4px; gap: 4px;
+        background: var(--surface-2); border: 1.5px solid var(--line); border-radius: 999px;
+      }
+      .segmented button {
+        min-height: 46px; padding: 0 20px; border: 0; border-radius: 999px;
+        background: transparent; font-weight: 700; font-size: 0.95rem; color: var(--muted);
+      }
+      .segmented button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
       .privacy-note { color: var(--muted); font-size: 0.85rem; margin: 8px 2px 0; display: flex; gap: 7px; align-items: flex-start; }
       .privacy-note svg { flex: 0 0 auto; margin-top: 1px; }
 
@@ -366,11 +389,22 @@
         stroke-width: 2.5; stroke-linejoin: round; vector-effect: non-scaling-stroke;
       }
       .edge-overlay .handle {
-        position: absolute; width: 36px; height: 36px; margin: -18px 0 0 -18px;
+        position: absolute; width: 42px; height: 42px; margin: -21px 0 0 -21px;
         border-radius: 50%; background: var(--amber); border: 3px solid #fff;
         box-shadow: 0 2px 8px rgba(0,0,0,0.45); touch-action: none; cursor: grab;
       }
       .edge-overlay .handle:active { cursor: grabbing; }
+      /* Alças do meio de cada lateral: arrastar move a borda inteira
+         (os dois cantos dela juntos), sem precisar acertar canto a canto. */
+      .edge-overlay .handle.side {
+        width: 34px; height: 34px; margin: -17px 0 0 -17px;
+        background: #fff; border-color: var(--amber);
+      }
+      .edge-title { margin: 0 0 4px; font-size: 1.08rem; letter-spacing: -0.01em; }
+      .edge-apply {
+        background: var(--accent) !important; color: var(--accent-ink) !important;
+        border-color: var(--accent) !important; font-weight: 800;
+      }
       .edge-hint { color: var(--muted); font-size: 0.9rem; margin: 10px 2px 0; line-height: 1.45; }
       .edge-status {
         display: flex; align-items: center; gap: 8px;
@@ -477,7 +511,7 @@
            o seletor de arquivos do sistema. -->
       <section class="intro">
         <h1>Digitalize o documento<br />e gere o PDF</h1>
-        <p>Fotografe uma ou várias páginas — as bordas do documento são detectadas e a perspectiva é corrigida automaticamente. Depois, baixe tudo em um único arquivo PDF.</p>
+        <p>Fotografe uma ou várias páginas e posicione as bordas do documento com o dedo, arrastando os cantos. A perspectiva é corrigida e tudo sai em um único arquivo PDF.</p>
 
         <div class="capture-actions">
           <button class="big-btn primary" id="btnCamera" type="button">
@@ -492,6 +526,19 @@
             <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m5 17 5-4 3 3 3-2 3 3"/></svg>
             <span><span class="t">Da galeria</span><br /><span class="s">Fotos que você já tem</span></span>
           </label>
+        </div>
+        <!-- Como as bordas são colocadas. Manual é o padrão: depois de
+             cada foto, abre a tela de arrastar os cantos. Automática
+             aceita a detecção sem perguntar. -->
+        <div class="edges-mode">
+          <div>
+            <span class="t" id="edgesModeLabel">Bordas do documento</span>
+            <p id="edgesModeHint">Manual: depois de cada foto, você arrasta os cantos e as laterais até as pontas do papel.</p>
+          </div>
+          <div class="segmented" role="group" aria-labelledby="edgesModeLabel">
+            <button id="btnModeManual" type="button" aria-pressed="true">Manual</button>
+            <button id="btnModeAuto" type="button" aria-pressed="false">Automática</button>
+          </div>
         </div>
         <input class="sr-only" id="inputPhoto" type="file" accept="image/*" capture="environment" />
         <input class="sr-only" id="inputGallery" type="file" accept="image/*" multiple />
@@ -531,7 +578,7 @@
           <video id="video" playsinline autoplay muted></video>
           <svg class="cam-overlay" id="camOverlay" aria-hidden="true" preserveAspectRatio="none"><polygon id="camPoly" points="" hidden /></svg>
           <div class="cam-guide" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-          <div class="cam-hint" id="camHint">Enquadre o documento — as bordas são detectadas sozinhas</div>
+          <div class="cam-hint" id="camHint">Enquadre o documento — depois você posiciona as bordas</div>
           <div class="cam-flash" id="camFlash"></div>
         </div>
         <div class="cam-bar">
@@ -587,7 +634,7 @@
                   </button>
                   <button class="tool-btn" id="btnEdges" type="button">
                     <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8 8h8v8H8z"/></svg>
-                    Ajustar bordas
+                    Bordas manuais
                   </button>
                   <button class="tool-btn" id="btnMoveUp" type="button" aria-label="Mover página para antes">
                     <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
@@ -610,6 +657,8 @@
               </div>
 
               <div id="edgeWrap" hidden>
+                <h3 class="edge-title" id="edgeTitle">Posicione as bordas</h3>
+                <p class="edge-hint" id="edgeSubtitle" style="margin:0 2px 12px">Arraste os cantos amarelos até as pontas do documento. As bolinhas brancas movem cada lateral inteira, e arrastar pelo meio move o contorno todo.</p>
                 <div class="edge-stage" id="edgeStage">
                   <img id="edgeImg" alt="Foto original da página, com os cantos do documento marcados" />
                   <div class="edge-overlay" id="edgeOverlay">
@@ -617,15 +666,19 @@
                       <path class="shade" id="edgeShade" d="" />
                       <polygon class="outline" id="edgePoly" points="" />
                     </svg>
+                    <span class="handle side" data-side="0" aria-hidden="true"></span>
+                    <span class="handle side" data-side="1" aria-hidden="true"></span>
+                    <span class="handle side" data-side="2" aria-hidden="true"></span>
+                    <span class="handle side" data-side="3" aria-hidden="true"></span>
                     <span class="handle" data-corner="0" aria-hidden="true"></span>
                     <span class="handle" data-corner="1" aria-hidden="true"></span>
                     <span class="handle" data-corner="2" aria-hidden="true"></span>
                     <span class="handle" data-corner="3" aria-hidden="true"></span>
                   </div>
                 </div>
-                <p class="edge-hint">Arraste cada canto até a ponta do documento. Ao aplicar, a perspectiva é corrigida e o fundo fora das bordas sai da página.</p>
+                <p class="edge-hint">Ao aplicar, a perspectiva é corrigida e o fundo fora das bordas sai da página. Se a sugestão inicial estiver longe, toque em Detectar automaticamente ou arraste do zero.</p>
                 <div class="tool-row">
-                  <button class="tool-btn" id="btnEdgeApply" type="button" style="background:var(--accent);color:var(--accent-ink);border-color:var(--accent)">Aplicar correção</button>
+                  <button class="tool-btn edge-apply" id="btnEdgeApply" type="button">Aplicar bordas</button>
                   <button class="tool-btn" id="btnEdgeAuto" type="button">Detectar automaticamente</button>
                   <button class="tool-btn" id="btnEdgeFull" type="button">Imagem inteira</button>
                   <button class="tool-btn" id="btnEdgeCancel" type="button">Cancelar</button>
@@ -638,9 +691,9 @@
           <section class="panel tips" aria-label="Dicas para uma boa digitalização">
             <div class="panel-head"><h2>Para sair legível</h2></div>
             <ol>
-              <li>Apoie o documento numa superfície plana e de cor diferente do papel — é assim que a detecção automática encontra as bordas.</li>
+              <li>Apoie o documento numa superfície plana e de cor diferente do papel — assim fica fácil enxergar as pontas na hora de posicionar as bordas.</li>
               <li>Evite sombra do celular sobre o papel — luz de janela de lado funciona bem.</li>
-              <li>Segure o celular bem de frente e preencha o quadro. Quando o contorno amarelo abraçar o documento, pode capturar.</li>
+              <li>Segure o celular bem de frente e preencha o quadro. Depois da foto, arraste os cantos amarelos até as pontas do papel e toque em <strong>Aplicar bordas</strong>.</li>
               <li>As páginas entram no padrão <strong>Original</strong>, sem filtro. Se precisar, troque a aparência no editor — para texto, o filtro <strong>Documento</strong> clareia o papel e reforça as letras.</li>
             </ol>
           </section>
@@ -852,6 +905,32 @@
         let selectedId = null;
         /** Próximo id de página; só cresce, nunca reaproveita número. */
         let nextId = 1;
+
+        /**
+         * Como as bordas de cada página nova são colocadas:
+         * "manual" (padrão) abre a tela de arrastar os cantos depois de
+         * cada foto — a detecção automática só sugere o ponto de partida;
+         * "auto" aceita a detecção sem perguntar.
+         */
+        let edgesMode = "manual";
+        /**
+         * Fila de páginas esperando o ajuste manual das bordas (ex.: várias
+         * fotos escolhidas da galeria de uma vez). Ao aplicar/cancelar uma,
+         * a próxima da fila abre sozinha.
+         * @type {number[]} Ids das páginas, na ordem de ajuste.
+         */
+        let pendingManualPageIds = [];
+        /** True enquanto a fila acima está sendo percorrida. */
+        let manualFlowActive = false;
+        /**
+         * Para onde voltar quando a fila manual acabar:
+         * "native" = barra de fotografar a próxima página (câmera do
+         * aparelho); "camera" = mesma barra, mas reabrindo a câmera
+         * embutida; null = só mostrar a prévia da página.
+         */
+        let resumeAfterManualEdges = null;
+        /** O que o botão principal da barra de próxima página faz. */
+        let nextPageAction = "native";
 
         /**
          * Um PDF já gerado e guardado no histórico do app.
@@ -1941,15 +2020,29 @@
           if (!files.length) return;
           showStatus("");
           hideCameraFallback();
-          let added = 0, detected = 0;
+          let addedPages = [], detected = 0;
           for (let i = 0; i < files.length; i++) {
             try {
               let addedPage = await addPageFromFile(files[i]);
-              added++;
+              addedPages.push(addedPage);
               if (addedPage && addedPage.quad) detected++;
             } catch (e) { /* segue para a próxima */ }
           }
+          let added = addedPages.length;
           if (added) {
+            if (edgesMode === "manual") {
+              // Modo manual (padrão): a tela de posicionar as bordas abre
+              // já para a primeira página nova; se vieram várias, as outras
+              // entram na fila e abrem uma a uma. A barra de próxima foto
+              // só aparece depois que as bordas forem aplicadas.
+              showToast(added === 1
+                ? "Agora posicione as bordas do documento"
+                : added + " páginas adicionadas — posicione as bordas de cada uma");
+              queueManualEdgeEditing(
+                addedPages.map(function (p) { return p.id; }),
+                opts.fromNativeCamera ? "native" : null);
+              return;
+            }
             if (added === 1) {
               showToast(detected ? "Página adicionada — bordas detectadas e perspectiva corrigida"
                              : "Página adicionada — ajuste as bordas se precisar");
@@ -2019,6 +2112,7 @@
             b.appendChild(im); b.appendChild(meta);
             b.addEventListener("click", function () {
               selectedId = page.id;
+              cancelManualEdgeFlow();
               exitEdgeEditing();
               renderInterface();
             });
@@ -2069,7 +2163,7 @@
             ? (page.quadSource === "manual"
                 ? "Bordas ajustadas manualmente e perspectiva corrigida."
                 : "Bordas detectadas automaticamente e perspectiva corrigida.")
-            : "Não detectei as bordas nesta foto. Toque em Ajustar bordas para marcar os cantos.";
+            : "Sem bordas marcadas nesta página. Toque em Bordas manuais para posicionar os cantos.";
         }
 
         /**
@@ -2206,14 +2300,20 @@
           elementById("cameraFallback").classList.remove("show");
         }
         /**
-         * Mostra a barra "fotografar próxima página" (modo várias páginas
-         * pela câmera do aparelho) com a contagem atual de páginas.
+         * Mostra a barra "fotografar próxima página" (modo várias páginas)
+         * com a contagem atual de páginas.
+         * @param {string} [action] - "native" (câmera do aparelho, padrão)
+         *   ou "camera" (reabrir a câmera embutida). É o destino do botão
+         *   principal da barra.
          */
-        function showNextPageBar() {
+        function showNextPageBar(action) {
+          nextPageAction = action === "camera" ? "camera" : "native";
           let n = pages.length;
           elementById("nextPageText").textContent =
             "Você já tem " + n + (n === 1 ? " página" : " páginas") +
             ". Fotografe a próxima ou toque em Concluir para revisar e gerar o PDF.";
+          elementById("btnNextPhoto").textContent =
+            nextPageAction === "camera" ? "Escanear próxima página" : "Fotografar próxima página";
           let bar = elementById("nextPageBar");
           bar.classList.add("show");
           bar.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -2322,7 +2422,9 @@
             poly.setAttribute("hidden", "");
             stage.classList.remove("has-quad");
             hint.classList.remove("detected");
-            hint.textContent = "Enquadre o documento — as bordas são detectadas sozinhas";
+            hint.textContent = edgesMode === "manual"
+              ? "Enquadre o documento — depois você posiciona as bordas"
+              : "Enquadre o documento — as bordas são detectadas sozinhas";
             return;
           }
           // O vídeo usa object-fit: cover; projeta o quadrilátero nessa área.
@@ -2337,7 +2439,9 @@
           poly.removeAttribute("hidden");
           stage.classList.add("has-quad");
           hint.classList.add("detected");
-          hint.textContent = "Documento detectado — toque no botão verde";
+          hint.textContent = edgesMode === "manual"
+            ? "Documento enquadrado — toque no botão verde e posicione as bordas"
+            : "Documento detectado — toque no botão verde";
         }
 
         /* ----- Eventos: câmera e captura ----- */
@@ -2352,7 +2456,10 @@
         });
         elementById("btnRetryCamera").addEventListener("click", startCamera);
         elementById("btnNextPhoto").addEventListener("click", function () {
-          elementById("inputPhoto").click();
+          // A barra serve aos dois caminhos de várias páginas: câmera do
+          // aparelho (input de foto) e câmera embutida (reabrir a prévia).
+          if (nextPageAction === "camera") startCamera();
+          else elementById("inputPhoto").click();
         });
         elementById("btnFinishPhotos").addEventListener("click", function () {
           hideNextPageBar();
@@ -2389,6 +2496,15 @@
           flash.classList.add("go");
           let fallback = (lastLiveQuad && Date.now() - lastLiveAt < CONFIG.liveQuadCaptureMaxAgeMs) ? lastLiveQuad : null;
           let captured = await addPageFromCanvas(canvas, { fallbackQuad: fallback });
+          if (edgesMode === "manual") {
+            // Modo manual: fecha a câmera e abre já a tela de posicionar
+            // as bordas desta página. Ao aplicar, a barra de próxima
+            // página oferece reabrir a câmera ou concluir.
+            stopCamera();
+            showToast("Agora posicione as bordas da página " + pages.length);
+            queueManualEdgeEditing([captured.id], "camera");
+            return;
+          }
           showToast(captured.quad
             ? "Página " + pages.length + " capturada com bordas detectadas — fotografe a próxima ou toque em Concluir"
             : "Página " + pages.length + " capturada — fotografe a próxima ou toque em Concluir");
@@ -2451,6 +2567,7 @@
           pages.splice(idx, 1);
           let next = pages[Math.min(idx, pages.length - 1)];
           selectedId = next ? next.id : null;
+          cancelManualEdgeFlow();
           exitEdgeEditing();
           renderInterface();
           showToast("Página excluída");
@@ -2473,6 +2590,7 @@
           clearArmed = false;
           this.textContent = "Limpar";
           pages = []; selectedId = null;
+          cancelManualEdgeFlow();
           exitEdgeEditing();
           hideNextPageBar();
           renderInterface();
@@ -2528,7 +2646,15 @@
             }).join(" L") + " Z");
           let handles = overlay.querySelectorAll(".handle");
           handles.forEach(function (handle) {
-            let pt = edgeQuad[parseInt(handle.dataset.corner, 10)];
+            let pt;
+            if (handle.dataset.side !== undefined) {
+              // Alça da lateral: fica no meio entre os dois cantos dela.
+              let side = parseInt(handle.dataset.side, 10);
+              let a = edgeQuad[side], b = edgeQuad[(side + 1) % 4];
+              pt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+            } else {
+              pt = edgeQuad[parseInt(handle.dataset.corner, 10)];
+            }
             handle.style.left = (pt[0] * 100) + "%";
             handle.style.top = (pt[1] * 100) + "%";
           });
@@ -2540,8 +2666,23 @@
         function enterEdgeEditing() {
           let page = getSelectedPage(); if (!page) return;
           editingEdges = true;
+          // Ponto de partida: os cantos já conhecidos (detecção automática
+          // ou ajuste anterior) ou um retângulo generoso para arrastar.
           edgeQuad = page.quad ? cloneQuad(page.quad)
             : [[0.06, 0.06], [0.94, 0.06], [0.94, 0.94], [0.06, 0.94]];
+          let idx = pages.indexOf(page);
+          elementById("edgeTitle").textContent =
+            "Posicione as bordas — página " + (idx + 1) + " de " + pages.length;
+          elementById("edgeSubtitle").textContent =
+            (page.quad
+              ? "O contorno já vem sugerido: confira cada canto e arraste o que estiver fora do papel. "
+              : "Arraste os cantos amarelos até as pontas do documento. ") +
+            "As bolinhas brancas movem cada lateral inteira, e arrastar pelo meio move o contorno todo." +
+            (pendingManualPageIds.length
+              ? " Depois desta, " + (pendingManualPageIds.length === 1
+                  ? "falta 1 página para ajustar."
+                  : "faltam " + pendingManualPageIds.length + " páginas para ajustar.")
+              : "");
           elementById("previewWrap").hidden = true;
           elementById("edgeWrap").hidden = false;
           let img = elementById("edgeImg");
@@ -2558,8 +2699,74 @@
           elementById("edgeWrap").hidden = true;
           elementById("previewWrap").hidden = false;
         }
+        /**
+         * Coloca páginas recém-adicionadas na fila do ajuste manual e já
+         * abre a primeira. É o coração do modo manual: nenhuma foto entra
+         * no documento sem a pessoa posicionar (ou confirmar) as bordas.
+         * @param {number[]} pageIds - Páginas a ajustar, em ordem.
+         * @param {?string} resume - Para onde voltar ao fim da fila
+         *   ("native", "camera" ou null; ver resumeAfterManualEdges).
+         */
+        function queueManualEdgeEditing(pageIds, resume) {
+          pendingManualPageIds = pageIds.slice();
+          resumeAfterManualEdges = resume || null;
+          manualFlowActive = true;
+          hideNextPageBar();
+          advanceManualEdgeFlow();
+        }
+        /**
+         * Abre a próxima página da fila manual; quando a fila acaba, volta
+         * para onde a captura estava (barra de próxima página) ou mostra
+         * a prévia. Fora do fluxo manual (ajuste avulso pelo botão Bordas
+         * manuais), não faz nada — a prévia já está na tela.
+         */
+        function advanceManualEdgeFlow() {
+          if (!manualFlowActive) return;
+          while (pendingManualPageIds.length) {
+            let id = pendingManualPageIds.shift();
+            let page = null;
+            for (let i = 0; i < pages.length; i++) if (pages[i].id === id) page = pages[i];
+            if (!page) continue; // página excluída no meio do caminho
+            selectedId = page.id;
+            renderInterface();
+            enterEdgeEditing();
+            elementById("edgeWrap").scrollIntoView({ behavior: "smooth", block: "start" });
+            return;
+          }
+          manualFlowActive = false;
+          let resume = resumeAfterManualEdges;
+          resumeAfterManualEdges = null;
+          if (resume) showNextPageBar(resume);
+          else scrollToEditor();
+        }
+        /** Abandona a fila manual (excluir/limpar/trocar de página). */
+        function cancelManualEdgeFlow() {
+          pendingManualPageIds = [];
+          manualFlowActive = false;
+          resumeAfterManualEdges = null;
+        }
+
+        /**
+         * Troca o modo das bordas (manual x automática) e reflete a
+         * escolha nos botões e no texto de ajuda.
+         * @param {string} mode - "manual" ou "auto".
+         */
+        function setEdgesMode(mode) {
+          edgesMode = mode === "auto" ? "auto" : "manual";
+          elementById("btnModeManual").setAttribute("aria-pressed", edgesMode === "manual" ? "true" : "false");
+          elementById("btnModeAuto").setAttribute("aria-pressed", edgesMode === "auto" ? "true" : "false");
+          elementById("edgesModeHint").textContent = edgesMode === "manual"
+            ? "Manual: depois de cada foto, você arrasta os cantos e as laterais até as pontas do papel."
+            : "Automática: as bordas são detectadas e aplicadas sozinhas. Dá para corrigir depois em Bordas manuais.";
+        }
+        elementById("btnModeManual").addEventListener("click", function () { setEdgesMode("manual"); });
+        elementById("btnModeAuto").addEventListener("click", function () { setEdgesMode("auto"); });
+
         elementById("btnEdges").addEventListener("click", enterEdgeEditing);
-        elementById("btnEdgeCancel").addEventListener("click", exitEdgeEditing);
+        elementById("btnEdgeCancel").addEventListener("click", function () {
+          exitEdgeEditing();
+          advanceManualEdgeFlow();
+        });
         elementById("btnEdgeFull").addEventListener("click", function () {
           edgeQuad = [[0, 0], [1, 0], [1, 1], [0, 1]];
           drawEdgeOverlay();
@@ -2598,7 +2805,10 @@
           }
           exitEdgeEditing();
           await refreshPageFromOriginal(page);
-          showToast(isFull ? "Página com a imagem inteira" : "Perspectiva corrigida");
+          showToast(isFull ? "Página com a imagem inteira" : "Bordas aplicadas — perspectiva corrigida");
+          // Se esta página veio da fila manual, abre a próxima (ou volta
+          // para a barra de fotografar a próxima página).
+          advanceManualEdgeFlow();
         });
         window.addEventListener("resize", function () {
           if (editingEdges) drawEdgeOverlay();
@@ -2647,9 +2857,13 @@
             e.preventDefault();
             overlay.setPointerCapture(e.pointerId);
             let corner = e.target && e.target.dataset ? e.target.dataset.corner : null;
+            let side = e.target && e.target.dataset ? e.target.dataset.side : null;
             let start = normalizedPointFromEvent(e);
             if (corner !== null && corner !== undefined) {
               drag = { corner: parseInt(corner, 10) };
+            } else if (side !== null && side !== undefined) {
+              // Lateral inteira: os dois cantos dela se movem juntos.
+              drag = { corner: -2, side: parseInt(side, 10), start: start, quad: cloneQuad(edgeQuad) };
             } else if (isPointInsideQuad(start, edgeQuad)) {
               drag = { corner: -1, start: start, quad: cloneQuad(edgeQuad) };
             } else {
@@ -2662,12 +2876,20 @@
             if (drag.corner >= 0) {
               edgeQuad[drag.corner] = [p.x, p.y];
             } else {
+              // corner -1 = contorno todo; -2 = só a lateral agarrada.
+              // Nos dois casos o deslocamento é limitado para nenhum canto
+              // envolvido sair da foto.
+              let moving = drag.corner === -2
+                ? [drag.side, (drag.side + 1) % 4]
+                : [0, 1, 2, 3];
               let dx = p.x - drag.start.x, dy = p.y - drag.start.y;
-              let xs = drag.quad.map(function (pt) { return pt[0]; });
-              let ys = drag.quad.map(function (pt) { return pt[1]; });
+              let xs = moving.map(function (i) { return drag.quad[i][0]; });
+              let ys = moving.map(function (i) { return drag.quad[i][1]; });
               dx = Math.max(-Math.min.apply(null, xs), Math.min(dx, 1 - Math.max.apply(null, xs)));
               dy = Math.max(-Math.min.apply(null, ys), Math.min(dy, 1 - Math.max.apply(null, ys)));
-              edgeQuad = drag.quad.map(function (pt) { return [pt[0] + dx, pt[1] + dy]; });
+              edgeQuad = drag.quad.map(function (pt, i) {
+                return moving.indexOf(i) >= 0 ? [pt[0] + dx, pt[1] + dy] : pt.slice();
+              });
             }
             drawEdgeOverlay();
           });
