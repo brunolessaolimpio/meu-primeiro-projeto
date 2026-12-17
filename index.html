@@ -1,0 +1,3057 @@
+<!doctype html>
+<!--
+  ============================================================================
+  Scanner de Documentos
+  ============================================================================
+  Aplicativo web que fotografa documentos com a câmera do celular, detecta
+  as bordas do papel automaticamente, corrige a perspectiva e gera um único
+  PDF com todas as páginas — tudo processado no próprio aparelho, sem enviar
+  nenhuma imagem para servidor algum. O PDF pode ser nomeado antes de gerar,
+  comprimido para no máximo 1 MB, enviado pelo WhatsApp e fica salvo num
+  histórico dentro do próprio app para baixar ou compartilhar depois.
+
+  Por que um único arquivo?
+    O projeto é propositalmente um único index.html (HTML + CSS + JavaScript),
+    sem etapa de build nem dependências de código. Assim ele pode ser aberto
+    direto no navegador, publicado em qualquer hospedagem estática e lido de
+    cima a baixo como um programa só. As seções numeradas abaixo fazem o papel
+    que módulos separados fariam num projeto maior:
+
+      1. Configuração e estado ......... constantes e dados em memória
+      2. Utilidades .................... funções pequenas e reutilizáveis
+      3. Detecção de bordas ............ visão computacional "na mão"
+      4. Correção de perspectiva ....... homografia (matemática projetiva)
+      5. Páginas e filtros ............. modelo de dados e aparência
+      6. Interface ..................... desenho da tela a partir do estado
+      7. Câmera ........................ captura e detecção ao vivo
+      8. Editor de páginas ............. girar, ordenar, excluir, bordas
+      9. Geração do PDF ................ montagem do arquivo PDF byte a byte
+     10. Inicialização ................. ponto de partida do programa
+
+  Convenções usadas no código:
+    - Comentários e textos da interface em português; nomes de variáveis e
+      funções em inglês, como é o costume em código profissional.
+    - Cada função tem um bloco JSDoc (/** ... */) explicando o que faz,
+      o que recebe (@param) e o que devolve (@returns).
+    - Cantos do documento ("quad") são sempre 4 pontos [x, y] normalizados
+      entre 0 e 1, na ordem: topo-esquerda, topo-direita, baixo-direita,
+      baixo-esquerda. Normalizar permite reusar os mesmos cantos em qualquer
+      resolução de imagem.
+    - Nada é salvo em disco nem enviado pela rede: fechar a página apaga tudo.
+  ============================================================================
+-->
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="Digitalize documentos com a câmera do celular, com detecção automática de bordas e geração de PDF no próprio aparelho." />
+    <link rel="icon" href="data:," />
+    <title>Scanner de Documentos</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet" />
+    <style>
+      /*
+       * Design tokens: todas as cores e medidas repetidas vivem nestas
+       * variáveis. Trocar o visual do app = trocar valores aqui, sem caçar
+       * códigos de cor espalhados pelas regras abaixo.
+       */
+      :root {
+        color-scheme: light dark;
+        --bg: #e9edec;
+        --surface: #ffffff;
+        --surface-2: #f2f5f4;
+        --ink: #15211d;
+        --muted: #5b6a64;
+        --line: #d5ddda;
+        --accent: #0b6e4f;
+        --accent-ink: #ffffff;
+        --accent-soft: #e0efe8;
+        --amber: #e39a26;
+        --danger: #b3382e;
+        --danger-soft: #f9e7e4;
+        --shadow: 0 10px 30px rgba(18, 38, 31, 0.10);
+        --radius: 18px;
+      }
+      /* Tema escuro: só os tokens mudam; o restante do CSS é o mesmo. */
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0e1312;
+          --surface: #18201e;
+          --surface-2: #1f2926;
+          --ink: #edf3f0;
+          --muted: #9db0a8;
+          --line: #2b3834;
+          --accent: #2fbd8a;
+          --accent-ink: #06231a;
+          --accent-soft: #17382c;
+          --amber: #f0ad3c;
+          --danger: #ff8a7d;
+          --danger-soft: #3a211d;
+          --shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+        }
+      }
+      * { box-sizing: border-box; }
+      html { -webkit-text-size-adjust: 100%; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+        padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+      }
+      button, select, input { font: inherit; color: inherit; }
+      button { cursor: pointer; }
+      button:disabled { cursor: not-allowed; opacity: 0.45; }
+      :focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+
+      .wrap { max-width: 1020px; margin: 0 auto; padding: 22px 16px 48px; }
+
+      /* ----- 1. Introdução e botões de captura (câmera / foto / galeria) ----- */
+      .intro h1 {
+        margin: 0 0 6px;
+        font-size: clamp(1.65rem, 5.5vw, 2.4rem);
+        line-height: 1.08;
+        letter-spacing: -0.02em;
+        font-weight: 800;
+      }
+      .intro p { margin: 0; color: var(--muted); font-size: 1rem; line-height: 1.45; max-width: 34rem; }
+
+      .capture-actions {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 10px;
+        margin: 20px 0 8px;
+      }
+      @media (min-width: 640px) {
+        .capture-actions { grid-template-columns: 1.5fr 1fr 1fr; }
+      }
+      .big-btn {
+        display: flex; align-items: center; gap: 12px;
+        min-height: 64px; padding: 12px 16px;
+        border-radius: var(--radius);
+        border: 1px solid var(--line);
+        background: var(--surface);
+        text-align: left;
+        box-shadow: var(--shadow);
+        transition: transform 0.12s ease, border-color 0.12s ease;
+      }
+      .big-btn:active { transform: scale(0.985); }
+      .big-btn svg { flex: 0 0 auto; }
+      .big-btn .t { font-weight: 700; font-size: 1.02rem; line-height: 1.2; }
+      .big-btn .s { color: var(--muted); font-size: 0.85rem; line-height: 1.3; margin-top: 2px; }
+      .big-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+      .big-btn.primary .s { color: inherit; opacity: 0.82; }
+      .big-btn.pulse { border-color: var(--amber); box-shadow: 0 0 0 3px color-mix(in srgb, var(--amber) 45%, transparent); }
+      label.big-btn { cursor: pointer; }
+      .privacy-note { color: var(--muted); font-size: 0.85rem; margin: 8px 2px 0; display: flex; gap: 7px; align-items: flex-start; }
+      .privacy-note svg { flex: 0 0 auto; margin-top: 1px; }
+
+      .status {
+        display: none;
+        margin: 14px 0 0; padding: 12px 14px;
+        border-radius: 14px; font-size: 0.94rem; line-height: 1.45;
+        background: var(--danger-soft); color: var(--ink);
+        border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
+      }
+      .status.show { display: block; }
+
+      /* ----- 2. Câmera: vídeo, guia de enquadramento e contorno ao vivo ----- */
+      .camera {
+        display: none;
+        margin-top: 18px;
+        background: #000;
+        border-radius: 22px;
+        overflow: hidden;
+        box-shadow: var(--shadow);
+      }
+      .camera.open { display: block; }
+      .cam-stage { position: relative; background: #000; }
+      .cam-stage video {
+        display: block; width: 100%;
+        height: min(68vh, 640px);
+        object-fit: cover;
+      }
+      .cam-guide {
+        position: absolute; inset: 7% 8%;
+        pointer-events: none;
+      }
+      .cam-guide i {
+        position: absolute; width: 34px; height: 34px;
+        border: 4px solid var(--amber);
+      }
+      .cam-guide i:nth-child(1) { top: 0; left: 0; border-right: 0; border-bottom: 0; border-radius: 10px 0 0 0; }
+      .cam-guide i:nth-child(2) { top: 0; right: 0; border-left: 0; border-bottom: 0; border-radius: 0 10px 0 0; }
+      .cam-guide i:nth-child(3) { bottom: 0; left: 0; border-right: 0; border-top: 0; border-radius: 0 0 0 10px; }
+      .cam-guide i:nth-child(4) { bottom: 0; right: 0; border-left: 0; border-top: 0; border-radius: 0 0 10px 0; }
+      .cam-hint {
+        position: absolute; left: 50%; top: 14px; transform: translateX(-50%);
+        width: max-content; max-width: calc(100% - 32px);
+        text-align: center; color: #fff; font-size: 0.9rem; font-weight: 600;
+        background: rgba(8, 14, 12, 0.62); border-radius: 999px;
+        padding: 8px 16px; pointer-events: none;
+      }
+      .cam-hint.detected { background: var(--accent); }
+      .cam-overlay {
+        position: absolute; inset: 0; width: 100%; height: 100%;
+        pointer-events: none;
+      }
+      .cam-overlay polygon {
+        fill: rgba(47, 189, 138, 0.16);
+        stroke: var(--amber); stroke-width: 3; stroke-linejoin: round;
+      }
+      .cam-stage.has-quad .cam-guide { opacity: 0.25; }
+      .cam-guide { transition: opacity 0.2s ease; }
+      .cam-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+      .cam-flash.go { animation: flash 0.28s ease-out; }
+      @keyframes flash { 0% { opacity: 0.85; } 100% { opacity: 0; } }
+      .cam-bar {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 10px; padding: 14px 16px calc(14px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) * 0);
+        background: #0a0d0c; color: #fff;
+      }
+      .cam-side { display: flex; gap: 8px; min-width: 104px; }
+      .cam-side.right { justify-content: flex-end; }
+      .icon-btn {
+        width: 48px; height: 48px; min-height: 48px;
+        display: inline-flex; align-items: center; justify-content: center;
+        border-radius: 50%; border: 1px solid rgba(255,255,255,0.28);
+        background: rgba(255,255,255,0.08); color: #fff;
+      }
+      .icon-btn[aria-pressed="true"] { background: var(--amber); color: #231600; border-color: var(--amber); }
+      .shutter {
+        width: 72px; height: 72px; min-height: 72px; flex: 0 0 auto;
+        border-radius: 50%;
+        border: 5px solid #fff;
+        background: var(--accent);
+        box-shadow: inset 0 0 0 4px #0a0d0c;
+      }
+      .shutter:active { transform: scale(0.94); }
+      .cam-count {
+        font-family: "IBM Plex Mono", monospace; font-size: 0.85rem;
+        background: rgba(255,255,255,0.12); border-radius: 999px; padding: 8px 12px;
+        white-space: nowrap;
+      }
+      .done-btn {
+        min-height: 48px; padding: 0 18px; border-radius: 999px;
+        border: 0; background: var(--amber); color: #231600; font-weight: 700;
+      }
+
+      /* ----- 3. Área de trabalho: páginas à esquerda, PDF à direita ----- */
+      .work { display: grid; grid-template-columns: 1fr; gap: 18px; margin-top: 24px; align-items: start; }
+      @media (min-width: 920px) {
+        .work { grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr); }
+        .pdf-panel { position: sticky; top: 18px; }
+      }
+      .panel {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 22px;
+        box-shadow: var(--shadow);
+        padding: 18px;
+      }
+      .panel h2 { margin: 0; font-size: 1.12rem; letter-spacing: -0.01em; }
+      .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+      .count-badge {
+        font-family: "IBM Plex Mono", monospace; font-size: 0.82rem;
+        background: var(--accent-soft); color: var(--ink);
+        border-radius: 999px; padding: 5px 11px; white-space: nowrap;
+      }
+      .text-btn {
+        min-height: 44px; padding: 0 10px; border: 0; background: none;
+        color: var(--danger); font-weight: 600; font-size: 0.92rem; border-radius: 10px;
+      }
+
+      .empty {
+        border: 2px dashed var(--line); border-radius: 16px;
+        padding: 30px 20px; text-align: center; color: var(--muted);
+      }
+      .empty .doc-art {
+        width: 74px; height: 94px; margin: 0 auto 14px; position: relative;
+        background: var(--surface-2); border: 1.5px solid var(--line); border-radius: 8px;
+      }
+      .empty .doc-art::before, .empty .doc-art::after {
+        content: ""; position: absolute; left: 12px; right: 12px; height: 5px; border-radius: 3px;
+        background: var(--line);
+        box-shadow: 0 13px 0 var(--line), 0 26px 0 var(--line);
+      }
+      .empty .doc-art::before { top: 16px; }
+      .empty .doc-art::after { top: 62px; right: 30px; box-shadow: none; }
+      .empty p { margin: 0; line-height: 1.5; font-size: 0.95rem; }
+
+      .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 12px; }
+      .thumb {
+        position: relative; padding: 0; border: 2px solid var(--line);
+        border-radius: 14px; overflow: hidden; background: var(--surface-2);
+        text-align: left; min-height: 44px;
+      }
+      .thumb img { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; background: #fff; }
+      .thumb .meta {
+        display: flex; justify-content: space-between; align-items: center; gap: 6px;
+        padding: 7px 9px; font-size: 0.78rem; color: var(--muted);
+      }
+      .thumb .num { font-family: "IBM Plex Mono", monospace; font-weight: 600; color: var(--ink); }
+      .thumb.selected { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
+
+      /* ----- 4. Editor da página: prévia, filtros e ajuste de bordas ----- */
+      .editor { margin-top: 18px; display: none; }
+      .editor.open { display: block; }
+      .preview-box {
+        background:
+          repeating-conic-gradient(var(--surface-2) 0% 25%, var(--surface) 0% 50%) 0 0 / 22px 22px;
+        border: 1px solid var(--line); border-radius: 16px;
+        padding: 12px; display: flex; justify-content: center;
+      }
+      .preview-box canvas {
+        max-width: 100%; max-height: 58vh; width: auto; height: auto;
+        border-radius: 6px; box-shadow: 0 4px 18px rgba(0,0,0,0.22); background: #fff;
+      }
+      .editor-label { font-family: "IBM Plex Mono", monospace; font-size: 0.8rem; color: var(--muted); margin: 16px 0 8px; }
+      .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+      .chip {
+        min-height: 44px; padding: 0 16px; border-radius: 999px;
+        border: 1.5px solid var(--line); background: var(--surface); font-weight: 600; font-size: 0.92rem;
+      }
+      .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+      .tool-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+      .tool-btn {
+        display: inline-flex; align-items: center; gap: 8px;
+        min-height: 48px; padding: 0 16px; border-radius: 14px;
+        border: 1.5px solid var(--line); background: var(--surface-2); font-weight: 600; font-size: 0.93rem;
+      }
+      .tool-btn.danger { color: var(--danger); }
+      .tool-btn:disabled { opacity: 0.4; }
+
+      /* Editor de bordas (4 cantos) */
+      .edge-stage { position: relative; overflow: hidden; border-radius: 12px; background: #111; touch-action: none; }
+      .edge-stage img { display: block; width: 100%; height: auto; max-height: 62vh; object-fit: contain; background: #111; }
+      .edge-overlay { position: absolute; touch-action: none; }
+      .edge-overlay svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+      .edge-overlay .shade { fill: rgba(0,0,0,0.55); fill-rule: evenodd; }
+      .edge-overlay .outline {
+        fill: rgba(227, 154, 38, 0.10); stroke: var(--amber);
+        stroke-width: 2.5; stroke-linejoin: round; vector-effect: non-scaling-stroke;
+      }
+      .edge-overlay .handle {
+        position: absolute; width: 36px; height: 36px; margin: -18px 0 0 -18px;
+        border-radius: 50%; background: var(--amber); border: 3px solid #fff;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.45); touch-action: none; cursor: grab;
+      }
+      .edge-overlay .handle:active { cursor: grabbing; }
+      .edge-hint { color: var(--muted); font-size: 0.9rem; margin: 10px 2px 0; line-height: 1.45; }
+      .edge-status {
+        display: flex; align-items: center; gap: 8px;
+        margin: 12px 2px 0; font-size: 0.9rem; color: var(--muted); line-height: 1.4;
+      }
+      .edge-status .dot {
+        flex: 0 0 auto; width: 10px; height: 10px; border-radius: 50%;
+        background: var(--amber);
+      }
+      .edge-status.ok .dot { background: var(--accent); }
+
+      /* ----- 5. Painel de geração do PDF ----- */
+      .field { margin-bottom: 14px; }
+      .field label { display: block; font-weight: 600; font-size: 0.92rem; margin-bottom: 7px; }
+      .field input[type="text"], .field select {
+        width: 100%; min-height: 52px; padding: 0 14px;
+        border: 1.5px solid var(--line); border-radius: 14px;
+        background: var(--surface-2); font-size: 1rem;
+      }
+      .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+      .pdf-btn {
+        width: 100%; min-height: 60px; border: 0; border-radius: 16px;
+        background: var(--accent); color: var(--accent-ink);
+        font-weight: 800; font-size: 1.05rem;
+        display: flex; align-items: center; justify-content: center; gap: 10px;
+        margin-top: 4px;
+      }
+      .pdf-btn:active:not(:disabled) { transform: scale(0.99); }
+      .share-btn {
+        width: 100%; min-height: 54px; border-radius: 16px; margin-top: 10px;
+        border: 1.5px solid var(--line); background: var(--surface);
+        font-weight: 700; display: none; align-items: center; justify-content: center; gap: 10px;
+      }
+      .share-btn.show { display: flex; }
+      .pdf-note { color: var(--muted); font-size: 0.87rem; line-height: 1.5; margin: 12px 2px 0; }
+
+      .field-hint { color: var(--muted); font-size: 0.85rem; line-height: 1.45; margin: 7px 2px 0; }
+      .whatsapp-btn {
+        width: 100%; min-height: 54px; border-radius: 16px; margin-top: 10px;
+        border: 0; background: #0e7a43; color: #ffffff;
+        font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 10px;
+      }
+      .whatsapp-btn:active:not(:disabled) { transform: scale(0.99); }
+      .pdf-result {
+        margin: 12px 0 0; padding: 12px 14px; border-radius: 14px;
+        background: var(--accent-soft); font-size: 0.92rem; line-height: 1.5;
+        overflow-wrap: anywhere;
+      }
+      .pdf-result.warning { background: var(--danger-soft); }
+
+      /* ----- 6. Histórico de PDFs gerados ----- */
+      .history-panel { margin-top: 18px; }
+      .history-note { color: var(--muted); font-size: 0.92rem; line-height: 1.55; margin: 0 0 14px; }
+      .history-list { display: grid; gap: 10px; }
+      .history-item {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 14px; padding: 14px 16px;
+        border: 1px solid var(--line); border-radius: 16px; background: var(--surface-2);
+      }
+      .history-info { min-width: 0; }
+      .history-name { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+      .history-meta { margin: 4px 0 0; color: var(--muted); font-size: 0.87rem; line-height: 1.45; }
+      .history-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; flex: 0 0 auto; }
+      .history-btn {
+        min-height: 44px; padding: 0 14px; border-radius: 12px;
+        border: 1.5px solid var(--line); background: var(--surface);
+        font-weight: 600; font-size: 0.9rem;
+      }
+      .history-btn.whatsapp { background: #0e7a43; border-color: #0e7a43; color: #ffffff; }
+      .history-btn.danger { color: var(--danger); }
+      @media (max-width: 640px) {
+        .history-item { flex-direction: column; align-items: stretch; }
+        .history-actions { justify-content: flex-start; }
+      }
+
+      .tips { margin-top: 18px; }
+      .tips ol { margin: 0; padding-left: 1.25rem; color: var(--muted); line-height: 1.65; font-size: 0.94rem; }
+      .tips li::marker { color: var(--accent); font-weight: 700; }
+
+      /* Aviso flutuante temporário (ex.: "Página capturada"). */
+      .toast {
+        position: fixed; left: 50%; bottom: calc(22px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+        transform: translate(-50%, 16px);
+        background: var(--ink); color: var(--bg);
+        padding: 13px 20px; border-radius: 999px; font-weight: 600; font-size: 0.94rem;
+        box-shadow: 0 12px 32px rgba(0,0,0,0.35);
+        opacity: 0; pointer-events: none; transition: opacity 0.2s ease, transform 0.2s ease;
+        z-index: 50; max-width: calc(100vw - 32px); text-align: center;
+      }
+      .toast.show { opacity: 1; transform: translate(-50%, 0); }
+      .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+      /* Respeita quem pediu menos animação nas configurações do sistema. */
+      @media (prefers-reduced-motion: reduce) {
+        * { transition: none !important; animation: none !important; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <!-- Região 1: apresentação e as três formas de adicionar páginas.
+           "Abrir a câmera" usa a câmera dentro da página (getUserMedia);
+           "Fotografar" e "Da galeria" são <label> ligados a inputs de
+           arquivo escondidos logo abaixo — truque padrão para estilizar
+           o seletor de arquivos do sistema. -->
+      <section class="intro">
+        <h1>Digitalize o documento<br />e gere o PDF</h1>
+        <p>Fotografe uma ou várias páginas — as bordas do documento são detectadas e a perspectiva é corrigida automaticamente. Depois, baixe tudo em um único arquivo PDF.</p>
+
+        <div class="capture-actions">
+          <button class="big-btn primary" id="btnCamera" type="button">
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h3l2-3h8l2 3h3v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg>
+            <span><span class="t">Abrir a câmera</span><br /><span class="s">Escanear várias páginas seguidas</span></span>
+          </button>
+          <label class="big-btn" id="labelPhoto" for="inputPhoto">
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h3M4 4v3M20 4h-3M20 4v3M4 20h3M4 20v-3M20 20h-3M20 20v-3"/><path d="M7 12h10"/></svg>
+            <span><span class="t">Fotografar</span><br /><span class="s">Usa a câmera do aparelho</span></span>
+          </label>
+          <label class="big-btn" for="inputGallery">
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m5 17 5-4 3 3 3-2 3 3"/></svg>
+            <span><span class="t">Da galeria</span><br /><span class="s">Fotos que você já tem</span></span>
+          </label>
+        </div>
+        <input class="sr-only" id="inputPhoto" type="file" accept="image/*" capture="environment" />
+        <input class="sr-only" id="inputGallery" type="file" accept="image/*" multiple />
+        <p class="privacy-note">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+          <span>As imagens são processadas no seu aparelho e não são enviadas para nenhum servidor.</span>
+        </p>
+        <div class="status" id="status" role="alert"></div>
+      </section>
+
+      <!-- Região 2: câmera embutida. O <video> mostra a prévia; o SVG por
+           cima desenha o contorno do documento detectado ao vivo. -->
+      <section class="camera" id="camera" aria-label="Câmera">
+        <div class="cam-stage">
+          <video id="video" playsinline autoplay muted></video>
+          <svg class="cam-overlay" id="camOverlay" aria-hidden="true" preserveAspectRatio="none"><polygon id="camPoly" points="" hidden /></svg>
+          <div class="cam-guide" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+          <div class="cam-hint" id="camHint">Enquadre o documento — as bordas são detectadas sozinhas</div>
+          <div class="cam-flash" id="camFlash"></div>
+        </div>
+        <div class="cam-bar">
+          <div class="cam-side">
+            <button class="icon-btn" id="btnCloseCam" type="button" aria-label="Fechar câmera">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+            </button>
+            <button class="icon-btn" id="btnTorch" type="button" aria-label="Lanterna" aria-pressed="false" hidden>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6l1 5H8z"/><path d="M10 8v12a2 2 0 0 0 4 0V8"/></svg>
+            </button>
+          </div>
+          <button class="shutter" id="btnShoot" type="button" aria-label="Capturar página"></button>
+          <div class="cam-side right">
+            <span class="cam-count" id="camCount">0 pág.</span>
+            <button class="icon-btn" id="btnSwitch" type="button" aria-label="Trocar câmera">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 3v4h-4"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="cam-bar" style="padding-top:0">
+          <span style="font-size:0.88rem;opacity:0.85">Toque no botão verde a cada página.</span>
+          <button class="done-btn" id="btnDoneCam" type="button">Concluir</button>
+        </div>
+      </section>
+
+      <div class="work">
+        <div>
+          <!-- Região 3: páginas digitalizadas e editor da página selecionada. -->
+          <section class="panel" aria-label="Páginas digitalizadas">
+            <div class="panel-head">
+              <h2>Páginas</h2>
+              <span style="display:flex;align-items:center;gap:6px">
+                <span class="count-badge" id="pageCount">nenhuma página</span>
+                <button class="text-btn" id="btnClear" type="button" hidden>Limpar</button>
+              </span>
+            </div>
+            <div class="empty" id="emptyState">
+              <div class="doc-art" aria-hidden="true"></div>
+              <p>Nenhuma página ainda.<br />Abra a câmera ou escolha uma foto para começar.</p>
+            </div>
+            <div class="thumbs" id="thumbs"></div>
+
+            <!-- Editor -->
+            <div class="editor" id="editor">
+              <div id="previewWrap">
+                <div class="preview-box"><canvas id="previewCanvas"></canvas></div>
+                <p class="editor-label">APARÊNCIA DA PÁGINA</p>
+                <div class="chips" id="filterChips" role="group" aria-label="Filtro da página"></div>
+                <div class="tool-row">
+                  <button class="tool-btn" id="btnRotate" type="button">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 3v4h-4"/></svg>
+                    Girar
+                  </button>
+                  <button class="tool-btn" id="btnEdges" type="button">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8 8h8v8H8z"/></svg>
+                    Ajustar bordas
+                  </button>
+                  <button class="tool-btn" id="btnMoveUp" type="button" aria-label="Mover página para antes">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+                    Antes
+                  </button>
+                  <button class="tool-btn" id="btnMoveDown" type="button" aria-label="Mover página para depois">
+                    Depois
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+                  </button>
+                  <button class="tool-btn" id="btnJpg" type="button">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 19h16"/></svg>
+                    Baixar JPG
+                  </button>
+                  <button class="tool-btn danger" id="btnDelete" type="button">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13"/></svg>
+                    Excluir
+                  </button>
+                </div>
+                <p class="edge-status" id="edgeStatus"><span class="dot" aria-hidden="true"></span><span id="edgeStatusText"></span></p>
+              </div>
+
+              <div id="edgeWrap" hidden>
+                <div class="edge-stage" id="edgeStage">
+                  <img id="edgeImg" alt="Foto original da página, com os cantos do documento marcados" />
+                  <div class="edge-overlay" id="edgeOverlay">
+                    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                      <path class="shade" id="edgeShade" d="" />
+                      <polygon class="outline" id="edgePoly" points="" />
+                    </svg>
+                    <span class="handle" data-corner="0" aria-hidden="true"></span>
+                    <span class="handle" data-corner="1" aria-hidden="true"></span>
+                    <span class="handle" data-corner="2" aria-hidden="true"></span>
+                    <span class="handle" data-corner="3" aria-hidden="true"></span>
+                  </div>
+                </div>
+                <p class="edge-hint">Arraste cada canto até a ponta do documento. Ao aplicar, a perspectiva é corrigida e o fundo fora das bordas sai da página.</p>
+                <div class="tool-row">
+                  <button class="tool-btn" id="btnEdgeApply" type="button" style="background:var(--accent);color:var(--accent-ink);border-color:var(--accent)">Aplicar correção</button>
+                  <button class="tool-btn" id="btnEdgeAuto" type="button">Detectar automaticamente</button>
+                  <button class="tool-btn" id="btnEdgeFull" type="button">Imagem inteira</button>
+                  <button class="tool-btn" id="btnEdgeCancel" type="button">Cancelar</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Região 4: dicas de uso (texto fixo, sem lógica). -->
+          <section class="panel tips" aria-label="Dicas para uma boa digitalização">
+            <div class="panel-head"><h2>Para sair legível</h2></div>
+            <ol>
+              <li>Apoie o documento numa superfície plana e de cor diferente do papel — é assim que a detecção automática encontra as bordas.</li>
+              <li>Evite sombra do celular sobre o papel — luz de janela de lado funciona bem.</li>
+              <li>Segure o celular bem de frente e preencha o quadro. Quando o contorno amarelo abraçar o documento, pode capturar.</li>
+              <li>Para texto, o filtro <strong>Documento</strong> clareia o papel e reforça as letras.</li>
+            </ol>
+          </section>
+        </div>
+
+        <!-- Região 5: opções e botões de gerar/compartilhar o PDF. -->
+        <section class="panel pdf-panel" aria-label="Gerar PDF">
+          <div class="panel-head">
+            <h2>Gerar o PDF</h2>
+            <span class="count-badge" id="pdfCount">0 páginas</span>
+          </div>
+          <div class="field">
+            <label for="pdfName">Nome do arquivo</label>
+            <input type="text" id="pdfName" autocomplete="off" placeholder="Ex.: contrato-aluguel" />
+            <p class="field-hint">Escolha o nome antes de gerar — ele vale para o download, para o histórico e para o envio pelo WhatsApp. A extensão .pdf entra sozinha.</p>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="pdfSize">Tamanho</label>
+              <select id="pdfSize">
+                <option value="a4" selected>A4</option>
+                <option value="carta">Carta</option>
+                <option value="original">Original</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="pdfMargin">Margem</label>
+              <select id="pdfMargin">
+                <option value="0">Sem margem</option>
+                <option value="24" selected>Pequena</option>
+                <option value="42">Média</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="pdfQuality">Qualidade</label>
+            <select id="pdfQuality">
+              <option value="alta" selected>Alta — texto nítido</option>
+              <option value="media">Média — arquivo menor</option>
+              <option value="comprimido">Comprimir até 1 MB — WhatsApp e e-mail</option>
+            </select>
+          </div>
+          <button class="pdf-btn" id="btnPdf" type="button" disabled>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/></svg>
+            Baixar PDF
+          </button>
+          <button class="share-btn" id="btnShare" type="button">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="5" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="m8.3 10.8 7.4-4.4M8.3 13.2l7.4 4.4"/></svg>
+            Compartilhar PDF
+          </button>
+          <button class="whatsapp-btn" id="btnWhatsApp" type="button" disabled>
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z"/></svg>
+            Enviar pelo WhatsApp
+          </button>
+          <p class="pdf-result" id="pdfResult" role="status" hidden></p>
+          <p class="pdf-note">Todas as páginas entram em um único PDF, na ordem mostrada ao lado. Páginas deitadas giram a folha automaticamente. Na qualidade <strong>Comprimir até 1 MB</strong>, a resolução e a qualidade das imagens são reduzidas sozinhas até o arquivo caber em 1 MB. Todo PDF gerado fica salvo no histórico abaixo.</p>
+          <p class="pdf-note">Pelo WhatsApp, o PDF vai anexado pelo compartilhamento do aparelho — é só escolher o WhatsApp na lista. Se o aparelho não suportar anexar assim, o PDF é baixado e o WhatsApp abre para você anexar o arquivo na conversa.</p>
+        </section>
+      </div>
+
+      <!-- Região 6: histórico de PDFs gerados. Cada geração salva o arquivo
+           aqui automaticamente (em memória, no próprio aparelho), para
+           baixar, compartilhar ou enviar pelo WhatsApp depois. -->
+      <section class="panel history-panel" aria-label="PDFs gerados">
+        <div class="panel-head">
+          <h2>PDFs gerados</h2>
+          <span class="count-badge" id="historyCount">nenhum PDF</span>
+        </div>
+        <p class="history-note">Todo PDF que você gerar fica salvo aqui automaticamente, com nome e tamanho, para baixar ou enviar depois. Os arquivos ficam guardados neste aparelho enquanto esta página estiver aberta — baixe os que quiser manter.</p>
+        <div class="empty" id="historyEmpty">
+          <p>Nenhum PDF gerado ainda.<br />Digitalize as páginas e gere o primeiro PDF acima.</p>
+        </div>
+        <div class="history-list" id="historyList"></div>
+      </section>
+    </main>
+
+    <!-- Aviso flutuante; aria-live faz leitores de tela anunciarem a mensagem. -->
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script>
+      /*
+       * ======================================================================
+       * Scanner de Documentos — lógica do aplicativo
+       * ======================================================================
+       * Tudo roda dentro de uma IIFE (função executada na hora) para não
+       * vazar variáveis para o escopo global da página. "use strict" liga o
+       * modo estrito do JavaScript, que transforma erros silenciosos (como
+       * usar uma variável não declarada) em erros visíveis no console.
+       *
+       * Fluxo de dados, em resumo:
+       *   câmera/galeria -> foto original -> detecção de bordas (quad)
+       *   -> perspectiva corrigida -> filtro de aparência -> PDF/JPG
+       *
+       * A foto original de cada página é sempre guardada. Filtro, rotação e
+       * ajuste de bordas apenas recalculam a imagem final a partir dela, ou
+       * seja: nenhuma edição destrói a foto de origem (edição não destrutiva).
+       */
+      (function () {
+        "use strict";
+
+        /* ==================================================================
+         * 1. Configuração e estado
+         * ================================================================== */
+
+        /**
+         * Atalho para buscar um elemento pelo id.
+         * @param {string} id - id do elemento no HTML.
+         * @returns {HTMLElement} O elemento encontrado.
+         */
+        const elementById = function (id) { return document.getElementById(id); };
+
+        /**
+         * Ajustes numéricos do aplicativo num lugar só.
+         * Antes eles apareciam como "números mágicos" espalhados pelo código;
+         * nomeados aqui, dá para entender e calibrar cada um sem caçar valores.
+         * Object.freeze impede alterações acidentais em tempo de execução.
+         */
+        const CONFIG = Object.freeze({
+          // Resolução máxima (lado maior) guardada da foto original.
+          originalMaxDimension: 2400,
+          // A detecção roda numa cópia reduzida: rápido e preciso o bastante.
+          detectionMaxDimension: 640,
+          // Detecção ao vivo usa quadro ainda menor, várias vezes por segundo.
+          liveDetectionMaxDimension: 380,
+          liveDetectionIntervalMs: 550,
+          // Por quanto tempo um contorno ao vivo continua valendo após sumir.
+          liveQuadDisplayMaxAgeMs: 1400,
+          liveQuadCaptureMaxAgeMs: 1600,
+          // Tamanhos de exibição (miniatura e prévia do editor).
+          thumbnailMaxDimension: 360,
+          previewMaxDimension: 1100,
+          // Página retificada nunca passa disso (memória x nitidez).
+          warpedPageMaxDimension: 2000,
+          // Qualidades JPEG (0 a 1) de cada saída.
+          storedJpegQuality: 0.92,
+          thumbnailJpegQuality: 0.8,
+          downloadedJpegMaxDimension: 2200,
+          downloadedJpegQuality: 0.9,
+          // PDF: alta = texto nítido; média = arquivo menor.
+          pdfHighQualityMaxDimension: 2200,
+          pdfHighJpegQuality: 0.87,
+          pdfMediumQualityMaxDimension: 1400,
+          pdfMediumJpegQuality: 0.72,
+          // Limite da opção "Comprimir até 1 MB". Usamos 1.000.000 de bytes
+          // (o MB decimal) para o arquivo ficar abaixo de 1 MB em qualquer
+          // forma de contar — inclusive nos limites de envio dos apps.
+          pdfMaxCompressedSizeBytes: 1000000,
+          // Quantos PDFs o histórico guarda. Cada um ocupa memória do
+          // aparelho; ao passar do limite, o mais antigo sai da lista.
+          maxGeneratedPdfHistoryItems: 20,
+          // Tempos de interface.
+          toastDurationMs: 2600,
+          cameraFallbackHighlightMs: 4000,
+          clearConfirmationWindowMs: 3000,
+          downloadUrlRevokeDelayMs: 4000
+        });
+
+        /** Filtro aplicado automaticamente a toda página nova. */
+        const DEFAULT_FILTER_ID = "documento";
+
+        /** Filtros de aparência oferecidos no editor, na ordem dos botões. */
+        const PAGE_FILTERS = Object.freeze([
+          { id: "documento", label: "Documento" },
+          { id: "pb", label: "Preto e branco" },
+          { id: "cinza", label: "Cinza" },
+          { id: "cor", label: "Cor viva" },
+          { id: "original", label: "Original" }
+        ]);
+
+        /**
+         * Uma página digitalizada.
+         * @typedef {Object} ScannedPage
+         * @property {number} id - Identificador único e estável da página.
+         * @property {string} src - Imagem final (já retificada), em data URL JPEG.
+         * @property {number} w - Largura da imagem final, em pixels.
+         * @property {number} h - Altura da imagem final, em pixels.
+         * @property {string} filter - Id do filtro de aparência escolhido.
+         * @property {HTMLImageElement} img - Imagem final carregada, pronta p/ desenhar.
+         * @property {string} thumb - Miniatura já com filtro, em data URL JPEG.
+         * @property {string} origSrc - Foto original intocada, em data URL JPEG.
+         * @property {number} origW - Largura da foto original, em pixels.
+         * @property {number} origH - Altura da foto original, em pixels.
+         * @property {HTMLImageElement} origImg - Foto original carregada.
+         * @property {?Array<Array<number>>} quad - Cantos do documento na foto
+         *   original (normalizados 0..1), ou null se usa a foto inteira.
+         * @property {?string} quadSource - "auto", "manual" ou null.
+         */
+
+        /** @type {ScannedPage[]} Páginas na ordem em que entram no PDF. */
+        let pages = [];
+        /** Id da página aberta no editor (null = nenhuma). */
+        let selectedId = null;
+        /** Próximo id de página; só cresce, nunca reaproveita número. */
+        let nextId = 1;
+
+        /**
+         * Um PDF já gerado e guardado no histórico do app.
+         * @typedef {Object} GeneratedPdf
+         * @property {number} id - Identificador único no histórico.
+         * @property {string} fileName - Nome final do arquivo, com ".pdf".
+         * @property {Blob} blob - O arquivo em si, pronto p/ baixar/enviar.
+         * @property {number} sizeBytes - Tamanho final, em bytes.
+         * @property {number} pageCount - Quantas páginas entraram.
+         * @property {string} qualityLabel - Qualidade usada, p/ exibição.
+         * @property {Date} createdAt - Quando foi gerado.
+         * @property {?boolean} withinSizeLimit - Na opção comprimida: coube
+         *   em 1 MB? Nas outras qualidades, null (não se aplica).
+         */
+
+        /** @type {GeneratedPdf[]} Histórico, do mais recente para o mais antigo. */
+        let generatedPdfs = [];
+        /** Próximo id do histórico; só cresce, nunca reaproveita número. */
+        let nextPdfId = 1;
+
+        /* Estado da câmera embutida. */
+        let stream = null;               // MediaStream ativo, ou null se fechada
+        let facing = "environment";      // "environment" = traseira, "user" = frontal
+        let torchOn = false;             // lanterna (flash contínuo) ligada?
+        let liveTimer = null;            // id do setInterval da detecção ao vivo
+        let liveCanvas = null;           // canvas reaproveitado a cada quadro analisado
+        let lastLiveQuad = null;         // último contorno detectado ao vivo
+        let lastLiveAt = 0;              // quando ele foi detectado (Date.now)
+
+        /* ==================================================================
+         * 2. Utilidades gerais
+         * ================================================================== */
+        let toastTimer = null;
+        /**
+         * Mostra um aviso flutuante temporário na parte de baixo da tela.
+         * @param {string} msg - Texto do aviso.
+         */
+        function showToast(msg) {
+          let t = elementById("toast");
+          t.textContent = msg;
+          t.classList.add("show");
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(function () { t.classList.remove("show"); }, CONFIG.toastDurationMs);
+        }
+        /**
+         * Mostra (ou limpa) a faixa de erro/ orientação acima da câmera.
+         * @param {string} msg - Texto a mostrar; string vazia esconde a faixa.
+         */
+        function showStatus(msg) {
+          let s = elementById("status");
+          if (msg) { s.textContent = msg; s.classList.add("show"); }
+          else { s.textContent = ""; s.classList.remove("show"); }
+        }
+        /**
+         * @returns {?ScannedPage} A página aberta no editor, ou null.
+         */
+        function getSelectedPage() {
+          for (let i = 0; i < pages.length; i++) if (pages[i].id === selectedId) return pages[i];
+          return null;
+        }
+        /**
+         * Carrega uma imagem a partir de uma URL ou data URL.
+         * @param {string} src - Endereço da imagem.
+         * @returns {Promise<HTMLImageElement>} Resolve quando a imagem estiver pronta.
+         */
+        function loadImage(src) {
+          return new Promise(function (resolve, reject) {
+            let img = new Image();
+            img.onload = function () { resolve(img); };
+            img.onerror = reject;
+            img.src = src;
+          });
+        }
+        /**
+         * Reduz largura/altura proporcionalmente para caber num lado máximo.
+         * Nunca amplia: se já couber, devolve as medidas originais.
+         * @param {number} w - Largura original. @param {number} h - Altura original.
+         * @param {number} maxDim - Maior lado permitido.
+         * @returns {{w: number, h: number}} Novas medidas (mínimo 1px).
+         */
+        function fitDimensions(w, h, maxDim) {
+          let scale = Math.min(1, maxDim / Math.max(w, h));
+          return { w: Math.max(1, Math.round(w * scale)), h: Math.max(1, Math.round(h * scale)) };
+        }
+
+        /* ==================================================================
+         * 3. Detecção automática de bordas (visão computacional)
+         * ==================================================================
+         * Núcleo puro, sem acesso ao DOM: recebe a imagem em tons de cinza
+         * (um número 0..255 por pixel) e devolve os 4 cantos do documento.
+         * Ser puro facilita testar e raciocinar: mesma entrada, mesma saída.
+         *
+         * O algoritmo, em linguagem simples:
+         *   a) borra um pouco a imagem para apagar ruído e textura;
+         *   b) separa papel de fundo pelo brilho (limiar de Otsu), testando
+         *      papel claro sobre fundo escuro e o contrário;
+         *   c) se isso não convencer, tenta fechar o contorno das bordas
+         *      fortes (gradiente de Sobel);
+         *   d) da maior região encontrada, extrai candidatos a quadrilátero;
+         *   e) pontua cada candidato (borda forte? contraste com o fundo?
+         *      formato retangular?) e fica com o melhor;
+         *   f) refina os lados encaixando retas sobre as bordas reais.
+         * Se nada passar no critério mínimo, devolve null e a interface pede
+         * o ajuste manual — melhor admitir dúvida do que cortar errado.
+         */
+        /**
+         * Borra a imagem em tons de cinza (média móvel separável).
+         * Suavizar apaga ruído e textura do papel/fundo antes de detectar bordas.
+         * "Separável" = borra na horizontal e depois na vertical, o que dá o mesmo
+         * resultado visual custando muito menos contas.
+         * @param {Float32Array} src - Pixels em tons de cinza (0..255), linha a linha.
+         * @param {number} w - Largura. @param {number} h - Altura.
+         * @param {number} r - Raio do borrão, em pixels.
+         * @returns {Float32Array} Nova imagem borrada (a original não é alterada).
+         */
+        function boxBlurGrayscale(src, w, h, r) {
+          if (r < 1) return src.slice();
+          let tmp = new Float32Array(w * h);
+          let out = new Float32Array(w * h);
+          let x, y, i, acc, n;
+          for (y = 0; y < h; y++) {
+            acc = 0;
+            for (i = -r; i <= r; i++) acc += src[y * w + Math.min(w - 1, Math.max(0, i))];
+            for (x = 0; x < w; x++) {
+              tmp[y * w + x] = acc / (2 * r + 1);
+              let xa = Math.max(0, x - r), xb = Math.min(w - 1, x + r + 1);
+              acc += src[y * w + xb] - src[y * w + xa];
+            }
+          }
+          for (x = 0; x < w; x++) {
+            acc = 0;
+            for (i = -r; i <= r; i++) acc += tmp[Math.min(h - 1, Math.max(0, i)) * w + x];
+            for (y = 0; y < h; y++) {
+              out[y * w + x] = acc / (2 * r + 1);
+              let ya = Math.max(0, y - r), yb = Math.min(h - 1, y + r + 1);
+              acc += tmp[yb * w + x] - tmp[ya * w + x];
+            }
+          }
+          return out;
+        }
+        /**
+         * Limiar de Otsu: acha o valor de brilho que melhor separa a imagem
+         * em dois grupos (claro x escuro) — aqui, papel x fundo.
+         * @param {Float32Array} gray - Pixels em tons de cinza.
+         * @returns {number} Limiar entre 0 e 255.
+         */
+        function otsuThreshold(gray) {
+          let hist = new Float64Array(256);
+          let i, total = gray.length;
+          for (i = 0; i < total; i++) hist[Math.max(0, Math.min(255, Math.round(gray[i])))]++;
+          let sum = 0;
+          for (i = 0; i < 256; i++) sum += i * hist[i];
+          let sumB = 0, wB = 0, best = -1, threshold = 127;
+          for (i = 0; i < 256; i++) {
+            wB += hist[i];
+            if (!wB) continue;
+            let wF = total - wB;
+            if (!wF) break;
+            sumB += i * hist[i];
+            let mB = sumB / wB, mF = (sum - sumB) / wF;
+            let between = wB * wF * (mB - mF) * (mB - mF);
+            if (between > best) { best = between; threshold = i; }
+          }
+          return threshold;
+        }
+        /**
+         * Força das bordas em cada pixel (operador de Sobel).
+         * Onde o brilho muda de repente (contorno do papel), o valor é alto;
+         * em regiões lisas, perto de zero.
+         * @param {Float32Array} gray - Pixels em tons de cinza.
+         * @param {number} w - Largura. @param {number} h - Altura.
+         * @returns {Float32Array} Magnitude do gradiente por pixel.
+         */
+        function sobelGradientMagnitude(gray, w, h) {
+          let out = new Float32Array(w * h);
+          for (let y = 1; y < h - 1; y++) {
+            for (let x = 1; x < w - 1; x++) {
+              let i = y * w + x;
+              let gx = -gray[i - w - 1] - 2 * gray[i - 1] - gray[i + w - 1]
+                       + gray[i - w + 1] + 2 * gray[i + 1] + gray[i + w + 1];
+              let gy = -gray[i - w - 1] - 2 * gray[i - w] - gray[i - w + 1]
+                       + gray[i + w - 1] + 2 * gray[i + w] + gray[i + w + 1];
+              out[i] = Math.sqrt(gx * gx + gy * gy) / 4;
+            }
+          }
+          return out;
+        }
+        /**
+         * Morfologia binária 3x3: dilatar (engrossar) ou erodir (afinar)
+         * as regiões marcadas. Serve para fechar falhas no contorno e apagar
+         * pontinhos isolados de ruído.
+         * @param {Uint8Array} bin - Imagem binária (0 ou 1 por pixel).
+         * @param {number} w - Largura. @param {number} h - Altura.
+         * @param {boolean} dilate - true dilata; false erode.
+         * @returns {Uint8Array} Nova imagem binária.
+         */
+        function applyMorphology3x3(bin, w, h, dilate) {
+          let out = new Uint8Array(w * h);
+          for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+              let v = dilate ? 0 : 1;
+              for (let dy = -1; dy <= 1; dy++) {
+                let yy = y + dy; if (yy < 0 || yy >= h) continue;
+                for (let dx = -1; dx <= 1; dx++) {
+                  let xx = x + dx; if (xx < 0 || xx >= w) continue;
+                  let p = bin[yy * w + xx];
+                  if (dilate && p) v = 1;
+                  if (!dilate && !p) v = 0;
+                }
+              }
+              out[y * w + x] = v;
+            }
+          }
+          return out;
+        }
+        /**
+         * Preenche buracos internos de uma região binária.
+         * O texto impresso cria "buracos" dentro do papel; sem preenchê-los, a
+         * região do documento ficaria toda furada. Técnica: inunda a partir das
+         * bordas da imagem; o que a inundação não alcança é interior.
+         * @param {Uint8Array} bin - Imagem binária. @param {number} w - Largura.
+         * @param {number} h - Altura. @returns {Uint8Array} Região com buracos cheios.
+         */
+        function fillHoles(bin, w, h) {
+          let seen = new Uint8Array(w * h);
+          let stack = [];
+          let x, y, i;
+          for (x = 0; x < w; x++) { stack.push(x); stack.push((h - 1) * w + x); }
+          for (y = 0; y < h; y++) { stack.push(y * w); stack.push(y * w + w - 1); }
+          while (stack.length) {
+            i = stack.pop();
+            if (seen[i] || bin[i]) continue;
+            seen[i] = 1;
+            x = i % w; y = (i / w) | 0;
+            if (x > 0) stack.push(i - 1);
+            if (x < w - 1) stack.push(i + 1);
+            if (y > 0) stack.push(i - w);
+            if (y < h - 1) stack.push(i + w);
+          }
+          let out = new Uint8Array(w * h);
+          for (i = 0; i < w * h; i++) out[i] = (bin[i] || !seen[i]) ? 1 : 0;
+          return out;
+        }
+        /**
+         * Encontra a maior região conectada da imagem binária.
+         * Normalmente é o documento; o resto é ruído (sombra, objetos ao redor).
+         * @param {Uint8Array} bin - Imagem binária. @param {number} w - Largura.
+         * @param {number} h - Altura.
+         * @returns {?{mask: Uint8Array, area: number, touches: Object}} Máscara da
+         *   maior região, sua área em pixels e em quais bordas da foto ela encosta;
+         *   null se não houver região alguma.
+         */
+        function largestComponent(bin, w, h) {
+          let labels = new Int32Array(w * h);
+          let bestLabel = 0, bestArea = 0, label = 0;
+          let stack = [];
+          for (let s = 0; s < w * h; s++) {
+            if (!bin[s] || labels[s]) continue;
+            label++;
+            let area = 0;
+            stack.length = 0;
+            stack.push(s);
+            labels[s] = label;
+            while (stack.length) {
+              let i = stack.pop();
+              area++;
+              let x = i % w, y = (i / w) | 0;
+              if (x > 0 && bin[i - 1] && !labels[i - 1]) { labels[i - 1] = label; stack.push(i - 1); }
+              if (x < w - 1 && bin[i + 1] && !labels[i + 1]) { labels[i + 1] = label; stack.push(i + 1); }
+              if (y > 0 && bin[i - w] && !labels[i - w]) { labels[i - w] = label; stack.push(i - w); }
+              if (y < h - 1 && bin[i + w] && !labels[i + w]) { labels[i + w] = label; stack.push(i + w); }
+            }
+            if (area > bestArea) { bestArea = area; bestLabel = label; }
+          }
+          if (!bestLabel) return null;
+          let mask = new Uint8Array(w * h);
+          let touches = { l: false, r: false, t: false, b: false };
+          for (let j = 0; j < w * h; j++) {
+            if (labels[j] === bestLabel) {
+              mask[j] = 1;
+              let px = j % w, py = (j / w) | 0;
+              if (px === 0) touches.l = true;
+              if (px === w - 1) touches.r = true;
+              if (py === 0) touches.t = true;
+              if (py === h - 1) touches.b = true;
+            }
+          }
+          return { mask: mask, area: bestArea, touches: touches };
+        }
+        /**
+         * Casco convexo de um conjunto de pontos (algoritmo de Andrew).
+         * Imagine um elástico esticado ao redor dos pontos: o casco é o polígono
+         * que ele forma. Os cantos do documento estão sobre esse casco.
+         * @param {Array<Array<number>>} points - Pontos [x, y].
+         * @returns {Array<Array<number>>} Pontos do casco, em ordem ao redor.
+         */
+        function convexHull(points) {
+          let pts = points.slice().sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
+          if (pts.length < 3) return pts;
+          /**
+           * Produto vetorial (sinal indica o sentido da curva o->a->b).
+           */
+          function cross(o, a, b) { return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]); }
+          let lower = [], upper = [], i, p;
+          for (i = 0; i < pts.length; i++) {
+            p = pts[i];
+            while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+            lower.push(p);
+          }
+          for (i = pts.length - 1; i >= 0; i--) {
+            p = pts[i];
+            while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+            upper.push(p);
+          }
+          lower.pop(); upper.pop();
+          return lower.concat(upper);
+        }
+        /**
+         * Área com sinal de um quadrilátero (fórmula do cadarço/shoelace).
+         * O sinal revela o sentido dos cantos (horário ou anti-horário).
+         * @param {Array<Array<number>>} q - Os 4 cantos [x, y].
+         * @returns {number} Área com sinal, em pixels².
+         */
+        function signedQuadArea(q) {
+          let a = 0;
+          for (let i = 0; i < 4; i++) {
+            let p = q[i], n = q[(i + 1) % 4];
+            a += p[0] * n[1] - n[0] * p[1];
+          }
+          return a / 2;
+        }
+        /**
+         * Coloca 4 cantos na ordem padrão do projeto:
+         * [topo-esquerda, topo-direita, baixo-direita, baixo-esquerda].
+         * Toda a lógica seguinte (desenho, retificação, rotação) depende dessa ordem.
+         * @param {Array<Array<number>>} pts - Cantos em qualquer ordem.
+         * @returns {Array<Array<number>>} Cantos ordenados (cópias, não os originais).
+         */
+        function orderQuadCorners(pts) {
+          // Ordena como [topo-esq, topo-dir, baixo-dir, baixo-esq] na imagem.
+          let cx = 0, cy = 0, i;
+          for (i = 0; i < 4; i++) { cx += pts[i][0]; cy += pts[i][1]; }
+          cx /= 4; cy /= 4;
+          let sorted = pts.slice().sort(function (a, b) {
+            return Math.atan2(a[1] - cy, a[0] - cx) - Math.atan2(b[1] - cy, b[0] - cx);
+          });
+          // atan2 crescente em coords de imagem (y p/ baixo) = sentido horário visual.
+          let start = 0, best = Infinity;
+          for (i = 0; i < 4; i++) {
+            let s = sorted[i][0] + sorted[i][1];
+            if (s < best) { best = s; start = i; }
+          }
+          let q = [];
+          for (i = 0; i < 4; i++) q.push(sorted[(start + i) % 4].slice());
+          if (signedQuadArea(q) < 0) q = [q[0], q[3], q[2], q[1]];
+          return q;
+        }
+        /**
+         * Distância euclidiana entre dois pontos [x, y].
+         */
+        function distanceBetweenPoints(a, b) { let dx = a[0] - b[0], dy = a[1] - b[1]; return Math.sqrt(dx * dx + dy * dy); }
+        /**
+         * Um quadrilátero plausível para ser um documento?
+         * Rejeita candidatos pequenos/grandes demais, lados desproporcionais,
+         * forma côncava ou ângulos absurdos (documento real, mesmo em perspectiva,
+         * mantém ângulos razoáveis).
+         * @param {Array<Array<number>>} q - Cantos em pixels.
+         * @param {number} w - Largura da imagem. @param {number} h - Altura.
+         * @returns {boolean} true se passar em todos os critérios.
+         */
+        function isValidQuad(q, w, h) {
+          let area = Math.abs(signedQuadArea(q));
+          let frac = area / (w * h);
+          if (frac < 0.09 || frac > 0.96) return false;
+          let diag = Math.sqrt(w * w + h * h);
+          let sides = [];
+          let i;
+          for (i = 0; i < 4; i++) {
+            let s = distanceBetweenPoints(q[i], q[(i + 1) % 4]);
+            if (s < diag * 0.11) return false;
+            sides.push(s);
+          }
+          if (Math.max(sides[0], sides[2]) / Math.min(sides[0], sides[2]) > 2.4) return false;
+          if (Math.max(sides[1], sides[3]) / Math.min(sides[1], sides[3]) > 2.4) return false;
+          // Convexo e ângulos razoáveis.
+          let sign = 0;
+          for (i = 0; i < 4; i++) {
+            let a = q[i], b = q[(i + 1) % 4], c = q[(i + 2) % 4];
+            let cr = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+            if (Math.abs(cr) < 1) return false;
+            if (sign === 0) sign = cr > 0 ? 1 : -1;
+            else if ((cr > 0 ? 1 : -1) !== sign) return false;
+            let v1 = [a[0] - b[0], a[1] - b[1]], v2 = [c[0] - b[0], c[1] - b[1]];
+            let cos = (v1[0] * v2[0] + v1[1] * v2[1]) / (Math.hypot(v1[0], v1[1]) * Math.hypot(v2[0], v2[1]) || 1);
+            let ang = Math.acos(Math.max(-1, Math.min(1, cos))) * 180 / Math.PI;
+            if (ang < 32 || ang > 148) return false;
+          }
+          return true;
+        }
+        /**
+         * Lê um valor em posição fracionária, interpolando os 4 vizinhos.
+         * Permite amostrar a imagem "entre pixels" com suavidade.
+         * @param {Float32Array} arr - Pixels. @param {number} w - Largura.
+         * @param {number} h - Altura. @param {number} x - Coluna (fracionária).
+         * @param {number} y - Linha (fracionária). @returns {number} Valor interpolado.
+         */
+        function sampleBilinear(arr, w, h, x, y) {
+          if (x < 0) x = 0; if (y < 0) y = 0;
+          if (x > w - 1.001) x = w - 1.001;
+          if (y > h - 1.001) y = h - 1.001;
+          let x0 = Math.floor(x), y0 = Math.floor(y);
+          let fx = x - x0, fy = y - y0;
+          let i = y0 * w + x0;
+          return arr[i] * (1 - fx) * (1 - fy) + arr[i + 1] * fx * (1 - fy)
+               + arr[i + w] * (1 - fx) * fy + arr[i + w + 1] * fx * fy;
+        }
+        /**
+         * Mediana de uma lista (valor do meio). Usada em vez da média por
+         * ser robusta a valores extremos — ex.: letras escuras dentro do papel.
+         * @param {number[]} arr - Valores. @returns {number} A mediana.
+         */
+        function median(arr) {
+          if (!arr.length) return 0;
+          let s = arr.slice().sort(function (a, b) { return a - b; });
+          return s[s.length >> 1];
+        }
+        /**
+         * Pontua o quanto um quadrilátero parece um documento de verdade.
+         * Combina: força da borda ao longo dos lados, fração dos lados com borda
+         * presente, contraste entre dentro e fora, retangularidade e área ocupada.
+         * @param {Array<Array<number>>} q - Cantos em pixels.
+         * @param {Float32Array} gray - Tons de cinza. @param {Float32Array} grad - Bordas.
+         * @param {number} w - Largura. @param {number} h - Altura.
+         * @returns {{score: number, edge: number, hitFrac: number, contrast: number,
+         *   frac: number}} Nota final (0..1) e os ingredientes dela, para depuração.
+         */
+        function scoreQuadCandidate(q, gray, grad, w, h) {
+          let diag = Math.sqrt(w * w + h * h);
+          let edgeSum = 0, edgeN = 0, edgeHit = 0;
+          let inside = [], insideEdge = [], outside = [];
+          let cx = 0, cy = 0, i, t;
+          for (i = 0; i < 4; i++) { cx += q[i][0]; cy += q[i][1]; }
+          cx /= 4; cy /= 4;
+          for (i = 0; i < 4; i++) {
+            let a = q[i], b = q[(i + 1) % 4];
+            let len = distanceBetweenPoints(a, b);
+            let steps = Math.max(8, Math.round(len / 6));
+            let nx = -(b[1] - a[1]) / (len || 1), ny = (b[0] - a[0]) / (len || 1);
+            // Normal apontando para fora (longe do centro).
+            let mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+            if ((mx + nx - cx) * (mx + nx - cx) + (my + ny - cy) * (my + ny - cy) <
+                (mx - cx) * (mx - cx) + (my - cy) * (my - cy)) { nx = -nx; ny = -ny; }
+            let off = Math.max(4, diag * 0.022);
+            for (let s = 0; s <= steps; s++) {
+              t = 0.06 + 0.88 * (s / steps);
+              let x = a[0] + (b[0] - a[0]) * t;
+              let y = a[1] + (b[1] - a[1]) * t;
+              let g = sampleBilinear(grad, w, h, x, y);
+              edgeSum += Math.min(g, 130) / 130;
+              if (g > 24) edgeHit++;
+              edgeN++;
+              if (s % 2 === 0) {
+                insideEdge.push(sampleBilinear(gray, w, h, x - nx * off, y - ny * off));
+                let ox = x + nx * off, oy = y + ny * off;
+                if (ox >= 1 && oy >= 1 && ox < w - 1 && oy < h - 1) {
+                  outside.push(sampleBilinear(gray, w, h, ox, oy));
+                }
+              }
+            }
+          }
+          // Interior (mediana robusta ao texto).
+          for (let gy = 0; gy <= 8; gy++) {
+            for (let gx = 0; gx <= 8; gx++) {
+              let u = gx / 8, v = gy / 8;
+              let px = q[0][0] * (1 - u) * (1 - v) + q[1][0] * u * (1 - v) + q[2][0] * u * v + q[3][0] * (1 - u) * v;
+              let py = q[0][1] * (1 - u) * (1 - v) + q[1][1] * u * (1 - v) + q[2][1] * u * v + q[3][1] * (1 - u) * v;
+              inside.push(sampleBilinear(gray, w, h, cx + (px - cx) * 0.86, cy + (py - cy) * 0.86));
+            }
+          }
+          let edge = edgeN ? edgeSum / edgeN : 0;
+          let hitFrac = edgeN ? edgeHit / edgeN : 0;
+          let contrast = outside.length ? Math.abs(median(insideEdge.length ? insideEdge : inside) - median(outside)) : 0;
+          let frac = Math.abs(signedQuadArea(q)) / (w * h);
+          let areaScore = Math.max(0, 1 - Math.abs(frac - 0.55) / 0.6);
+          let devSum = 0;
+          for (i = 0; i < 4; i++) {
+            let p0 = q[i], p1 = q[(i + 1) % 4], p2 = q[(i + 2) % 4];
+            let v1 = [p0[0] - p1[0], p0[1] - p1[1]], v2 = [p2[0] - p1[0], p2[1] - p1[1]];
+            let cos = (v1[0] * v2[0] + v1[1] * v2[1]) / (Math.hypot(v1[0], v1[1]) * Math.hypot(v2[0], v2[1]) || 1);
+            devSum += Math.abs(90 - Math.acos(Math.max(-1, Math.min(1, cos))) * 180 / Math.PI);
+          }
+          let rectScore = Math.max(0, 1 - (devSum / 4) / 55);
+          // Pesos calibrados: borda forte e contraste mandam; formato
+          // retangular e área são apenas desempate.
+          let score = 0.40 * edge + 0.16 * hitFrac + 0.22 * Math.min(1, contrast / 75)
+                    + 0.12 * rectScore + 0.10 * areaScore;
+          return { score: score, edge: edge, hitFrac: hitFrac, contrast: contrast, frac: frac };
+        }
+        /**
+         * Extrai candidatos a cantos a partir da maior região encontrada.
+         * Gera duas propostas: os pontos extremos do casco convexo e o maior
+         * quadrilátero inscrito nele; a pontuação escolhe a melhor depois.
+         * @param {Object} comp - Resultado de largestComponent().
+         * @param {number} w - Largura. @param {number} h - Altura.
+         * @returns {Array<Array<Array<number>>>} Lista de quadriláteros candidatos.
+         */
+        function extractQuadCandidates(comp, w, h) {
+          let mask = comp.mask;
+          let pts = [];
+          for (let y = 0; y < h; y += 2) {
+            for (let x = 0; x < w; x += 2) {
+              if (!mask[y * w + x]) continue;
+              if (x === 0 || y === 0 || x >= w - 2 || y >= h - 2 ||
+                  !mask[y * w + x - 2] || !mask[y * w + x + 2] ||
+                  !mask[(y - 2) * w + x] || !mask[(y + 2) * w + x]) {
+                pts.push([x, y]);
+              }
+            }
+          }
+          if (pts.length < 8) return [];
+          let hull = convexHull(pts);
+          if (hull.length < 4) return [];
+          let out = [];
+          // Cantos extremos (clássico p/ folha convexa).
+          let tl = hull[0], tr = hull[0], br = hull[0], bl = hull[0];
+          hull.forEach(function (p) {
+            if (p[0] + p[1] < tl[0] + tl[1]) tl = p;
+            if (p[0] + p[1] > br[0] + br[1]) br = p;
+            if (p[0] - p[1] > tr[0] - tr[1]) tr = p;
+            if (p[0] - p[1] < bl[0] - bl[1]) bl = p;
+          });
+          out.push(orderQuadCorners([tl, tr, br, bl]));
+          // Quadrilátero de maior área inscrito no casco (amostrado).
+          let sampled = hull;
+          if (hull.length > 36) {
+            sampled = [];
+            let step = hull.length / 36;
+            for (let i = 0; i < 36; i++) sampled.push(hull[Math.floor(i * step)]);
+          }
+          let n = sampled.length, bestQ = null, bestA = -1;
+          for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++)
+            for (let c = b + 1; c < n; c++) for (let d = c + 1; d < n; d++) {
+              let pa = sampled[a], pb = sampled[b], pc = sampled[c], pd = sampled[d];
+              let ar = Math.abs(
+                pa[0] * pb[1] - pb[0] * pa[1] + pb[0] * pc[1] - pc[0] * pb[1] +
+                pc[0] * pd[1] - pd[0] * pc[1] + pd[0] * pa[1] - pa[0] * pd[1]);
+              if (ar > bestA) { bestA = ar; bestQ = [pa, pb, pc, pd]; }
+            }
+          if (bestQ) out.push(orderQuadCorners(bestQ));
+          return out;
+        }
+        /**
+         * Ajusta a melhor reta a um conjunto de pontos (mínimos quadrados
+         * ponderados, via análise de componentes principais). Pontos com borda
+         * mais forte pesam mais no ajuste.
+         * @param {Array<Array<number>>} pts - Pontos [x, y].
+         * @param {number[]} weights - Peso de cada ponto.
+         * @returns {?{point: number[], dir: number[]}} Ponto e direção da reta.
+         */
+        function fitWeightedLine(pts, weights) {
+          let sw = 0, cx = 0, cy = 0, i;
+          for (i = 0; i < pts.length; i++) { sw += weights[i]; cx += pts[i][0] * weights[i]; cy += pts[i][1] * weights[i]; }
+          if (!sw) return null;
+          cx /= sw; cy /= sw;
+          let sxx = 0, syy = 0, sxy = 0;
+          for (i = 0; i < pts.length; i++) {
+            let dx = pts[i][0] - cx, dy = pts[i][1] - cy;
+            sxx += weights[i] * dx * dx;
+            syy += weights[i] * dy * dy;
+            sxy += weights[i] * dx * dy;
+          }
+          let theta = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+          return { point: [cx, cy], dir: [Math.cos(theta), Math.sin(theta)] };
+        }
+        /**
+         * Ponto de encontro de duas retas (onde fica o canto refinado).
+         * @returns {?number[]} O ponto [x, y], ou null se forem paralelas.
+         */
+        function intersectLines(l1, l2) {
+          let d = l1.dir[0] * l2.dir[1] - l1.dir[1] * l2.dir[0];
+          if (Math.abs(d) < 1e-6) return null;
+          let dx = l2.point[0] - l1.point[0], dy = l2.point[1] - l1.point[1];
+          let t = (dx * l2.dir[1] - dy * l2.dir[0]) / d;
+          return [l1.point[0] + l1.dir[0] * t, l1.point[1] + l1.dir[1] * t];
+        }
+        /**
+         * Refina os cantos encaixando cada lado sobre a borda real do papel.
+         * Para cada lado, amostra pontos ao longo dele, procura a borda mais forte
+         * perto dali, ajusta uma reta a esses pontos e cruza as retas vizinhas
+         * para obter cantos precisos. Duas passadas: grossa e depois fina.
+         * @param {Array<Array<number>>} q - Cantos iniciais em pixels.
+         * @param {Float32Array} grad - Força das bordas por pixel.
+         * @param {number} w - Largura. @param {number} h - Altura.
+         * @returns {Array<Array<number>>} Cantos refinados (ou os originais, se o
+         *   refinamento não convencer).
+         */
+        function refineQuadCorners(q, grad, w, h) {
+          let diag = Math.sqrt(w * w + h * h);
+          let current = q.map(function (p) { return p.slice(); });
+          for (let iter = 0; iter < 2; iter++) {
+            let R = Math.max(5, diag * (iter === 0 ? 0.024 : 0.012));
+            let lines = [];
+            let ok = true;
+            for (let i = 0; i < 4; i++) {
+              let a = current[i], b = current[(i + 1) % 4];
+              let len = distanceBetweenPoints(a, b) || 1;
+              let nx = -(b[1] - a[1]) / len, ny = (b[0] - a[0]) / len;
+              let pts = [], wts = [], offs = [];
+              let samples = 30;
+              for (let s = 0; s < samples; s++) {
+                let t = 0.10 + 0.80 * (s / (samples - 1));
+                let x = a[0] + (b[0] - a[0]) * t;
+                let y = a[1] + (b[1] - a[1]) * t;
+                // A normal aponta para dentro: varre de fora p/ dentro e fica
+                // com a primeira borda forte (a do papel, não a do texto).
+                let scanOff = [], scanG = [], bestOff = 0, bestG = -1;
+                for (let off = -R; off <= R; off += 1.5) {
+                  let g = sampleBilinear(grad, w, h, x + nx * off, y + ny * off);
+                  scanOff.push(off); scanG.push(g);
+                  if (g > bestG) { bestG = g; bestOff = off; }
+                }
+                let gThresh2 = Math.max(15, bestG * 0.32);
+                for (let si = 0; si < scanG.length; si++) {
+                  if (scanG[si] > gThresh2 &&
+                      (si === scanG.length - 1 || scanG[si] >= scanG[si + 1] * 0.88)) {
+                    bestOff = scanOff[si];
+                    bestG = Math.max(bestG, scanG[si]);
+                    break;
+                  }
+                }
+                if (bestG > 18) {
+                  pts.push([x + nx * bestOff, y + ny * bestOff]);
+                  wts.push(Math.min(bestG, 140));
+                  offs.push(bestOff);
+                }
+              }
+              if (pts.length < samples * 0.4) { ok = false; break; }
+              let med = median(offs);
+              let fPts = [], fWts = [];
+              for (let k = 0; k < pts.length; k++) {
+                if (Math.abs(offs[k] - med) <= Math.max(3.5, R * 0.55)) {
+                  fPts.push(pts[k]); fWts.push(wts[k]);
+                }
+              }
+              let line = fitWeightedLine(fPts.length >= 6 ? fPts : pts, fPts.length >= 6 ? fWts : wts);
+              if (!line) { ok = false; break; }
+              lines.push(line);
+            }
+            if (!ok) break;
+            let next = [];
+            for (let i = 0; i < 4; i++) {
+              let corner = intersectLines(lines[(i + 3) % 4], lines[i]);
+              if (!corner || distanceBetweenPoints(corner, current[i]) > R * 2.2) { ok = false; break; }
+              next.push(corner);
+            }
+            if (!ok) break;
+            next = orderQuadCorners(next);
+            if (!isValidQuad(next, w, h)) break;
+            current = next;
+          }
+          return current;
+        }
+        // Critérios de confiança da detecção (calibrados com fotos reais):
+        // acima de STRONG_SCORE nem vale tentar a estratégia seguinte;
+        // abaixo de MIN_SCORE o resultado é descartado (melhor pedir ajuste
+        // manual do que recortar o documento errado).
+        const DETECTION_STRONG_SCORE = 0.66;
+        const DETECTION_MIN_SCORE = 0.40;
+
+        /**
+         * Função principal da detecção: acha os cantos do documento.
+         * Tenta primeiro separar papel/fundo pelo brilho (nas duas polaridades);
+         * se a nota não for convincente, tenta pelo contorno das bordas fortes.
+         * @param {Float32Array} grayIn - Pixels em tons de cinza (0..255).
+         * @param {number} w - Largura. @param {number} h - Altura.
+         * @returns {?{quad: Array<Array<number>>, score: number, areaFrac: number}}
+         *   Cantos normalizados (0..1) e nota de confiança; null se não detectou.
+         */
+        function detectQuadFromGrayscale(grayIn, w, h) {
+          if (w < 40 || h < 40) return null;
+          let r = Math.max(1, Math.round(Math.min(w, h) / 200));
+          let gray = boxBlurGrayscale(grayIn, w, h, r);
+          gray = boxBlurGrayscale(gray, w, h, r);
+          let grad = sobelGradientMagnitude(gray, w, h);
+          let candidates = [];
+          /**
+           * Avalia uma região candidata e guarda seus quadriláteros pontuados.
+           */
+          function consider(comp) {
+            if (!comp) return;
+            let frac = comp.area / (w * h);
+            if (frac < 0.08 || frac > 0.97) return;
+            let touchCount = (comp.touches.l ? 1 : 0) + (comp.touches.r ? 1 : 0) +
+                             (comp.touches.t ? 1 : 0) + (comp.touches.b ? 1 : 0);
+            if (touchCount >= 4 && frac > 0.85) return;
+            extractQuadCandidates(comp, w, h).forEach(function (q) {
+              if (!isValidQuad(q, w, h)) return;
+              let s = scoreQuadCandidate(q, gray, grad, w, h);
+              candidates.push({ quad: q, score: s.score, info: s });
+            });
+          }
+          // 1) Segmentação por brilho (papel claro ou escuro sobre o fundo).
+          /**
+           * Melhor nota entre os candidatos já avaliados.
+           */
+          function bestScoreSoFar() {
+            let m = 0;
+            for (let i = 0; i < candidates.length; i++) m = Math.max(m, candidates[i].score);
+            return m;
+          }
+          let t = otsuThreshold(gray);
+          [1, -1].forEach(function (pol) {
+            if (bestScoreSoFar() >= DETECTION_STRONG_SCORE) return;
+            let bin = new Uint8Array(w * h);
+            for (let i = 0; i < w * h; i++) bin[i] = (pol > 0 ? gray[i] > t : gray[i] <= t) ? 1 : 0;
+            bin = applyMorphology3x3(bin, w, h, true);
+            bin = applyMorphology3x3(bin, w, h, true);
+            bin = applyMorphology3x3(bin, w, h, false);
+            bin = applyMorphology3x3(bin, w, h, false);
+            bin = fillHoles(bin, w, h);
+            consider(largestComponent(bin, w, h));
+          });
+          // 2) Contorno fechado das bordas (ajuda papel claro sobre fundo claro).
+          if (bestScoreSoFar() < DETECTION_STRONG_SCORE) {
+          let gradHist = new Float64Array(256);
+          let gi;
+          for (gi = 0; gi < w * h; gi++) gradHist[Math.min(255, Math.round(grad[gi]))]++;
+          let cum = 0, gThresh = 40;
+          for (gi = 0; gi < 256; gi++) {
+            cum += gradHist[gi];
+            if (cum >= w * h * 0.90) { gThresh = Math.max(22, gi); break; }
+          }
+          let ebin = new Uint8Array(w * h);
+          for (gi = 0; gi < w * h; gi++) ebin[gi] = grad[gi] > gThresh ? 1 : 0;
+          ebin = applyMorphology3x3(ebin, w, h, true);
+          ebin = applyMorphology3x3(ebin, w, h, true);
+          ebin = fillHoles(ebin, w, h);
+          consider(largestComponent(ebin, w, h));
+          }
+
+          if (!candidates.length) return null;
+          candidates.sort(function (a, b) { return b.score - a.score; });
+          let best = candidates[0];
+          if (best.score < DETECTION_MIN_SCORE || (best.info.hitFrac < 0.30 && best.info.contrast < 32)) return null;
+          let refined = refineQuadCorners(best.quad, grad, w, h);
+          if (isValidQuad(refined, w, h)) {
+            let rs = scoreQuadCandidate(refined, gray, grad, w, h);
+            if (rs.score >= best.score - 0.04) best = { quad: refined, score: rs.score, info: rs };
+          }
+          return {
+            quad: best.quad.map(function (p) {
+              return [Math.max(0, Math.min(1, p[0] / w)), Math.max(0, Math.min(1, p[1] / h))];
+            }),
+            score: best.score,
+            areaFrac: best.info.frac
+          };
+        }
+        /* ==================================================================
+         * 4. Correção de perspectiva (homografia)
+         * ==================================================================
+         * Um documento fotografado de lado vira um quadrilátero torto.
+         * A homografia é a transformação matemática que "desempena" esse
+         * quadrilátero num retângulo, como se a foto tivesse sido tirada
+         * bem de frente. É a mesma ideia dos scanners de celular.
+         */
+        /**
+         * Resolve a homografia que leva 4 pontos de origem a 4 de destino.
+         * Monta o sistema linear 8x8 correspondente e o resolve por eliminação
+         * de Gauss com pivotamento parcial (estabilidade numérica).
+         * @param {Array<Array<number>>} src - Pontos de origem.
+         * @param {Array<Array<number>>} dst - Pontos de destino correspondentes.
+         * @returns {?number[]} Os 8 coeficientes da transformação, ou null.
+         */
+        function solveHomography(src, dst) {
+          // Mapeia src[i] -> dst[i] (4 pontos). Retorna [h0..h7] ou null.
+          let A = [], b = [], i;
+          for (i = 0; i < 4; i++) {
+            let x = src[i][0], y = src[i][1], u = dst[i][0], v = dst[i][1];
+            A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); b.push(u);
+            A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); b.push(v);
+          }
+          for (i = 0; i < 8; i++) {
+            let piv = i, best = Math.abs(A[i][i]);
+            for (let r = i + 1; r < 8; r++) {
+              if (Math.abs(A[r][i]) > best) { best = Math.abs(A[r][i]); piv = r; }
+            }
+            if (best < 1e-12) return null;
+            if (piv !== i) {
+              let tmpA = A[i]; A[i] = A[piv]; A[piv] = tmpA;
+              let tmpB = b[i]; b[i] = b[piv]; b[piv] = tmpB;
+            }
+            for (let r = i + 1; r < 8; r++) {
+              let f = A[r][i] / A[i][i];
+              if (!f) continue;
+              for (let c = i; c < 8; c++) A[r][c] -= f * A[i][c];
+              b[r] -= f * b[i];
+            }
+          }
+          let h = new Array(8);
+          for (i = 7; i >= 0; i--) {
+            let s = b[i];
+            for (let c2 = i + 1; c2 < 8; c2++) s -= A[i][c2] * h[c2];
+            h[i] = s / A[i][i];
+          }
+          return h;
+        }
+        /**
+         * "Desempena" o documento: gera a imagem retangular do quadrilátero.
+         * Usa mapeamento inverso — para cada pixel da saída, calcula de onde ele
+         * veio na foto — o que evita buracos na imagem final. A amostragem é
+         * bilinear (suave) e o tamanho de saída segue os lados mais longos.
+         * @param {ImageData} srcData - Pixels da foto original.
+         * @param {number} sw - Largura da foto. @param {number} sh - Altura.
+         * @param {Array<Array<number>>} quad - Cantos normalizados (0..1).
+         * @param {number} maxDim - Maior lado permitido na saída.
+         * @returns {?{data: Uint8ClampedArray, w: number, h: number}} Imagem retificada.
+         */
+        function warpQuadToRectangle(srcData, sw, sh, quad, maxDim) {
+          // quad normalizado [TL,TR,BR,BL]. Devolve {data,w,h} retificado.
+          let q = quad.map(function (p) { return [p[0] * (sw - 1), p[1] * (sh - 1)]; });
+          let wOut = Math.max(distanceBetweenPoints(q[0], q[1]), distanceBetweenPoints(q[3], q[2]));
+          let hOut = Math.max(distanceBetweenPoints(q[0], q[3]), distanceBetweenPoints(q[1], q[2]));
+          let scale = Math.min(1, maxDim / Math.max(wOut, hOut));
+          // Teto de ~4,6 megapixels: acima disso o ganho de nitidez não
+          // compensa a memória e o tempo de processamento no celular.
+          const MAX_WARPED_PIXELS = 4600000;
+          if (wOut * hOut * scale * scale > MAX_WARPED_PIXELS) {
+            scale *= Math.sqrt(MAX_WARPED_PIXELS / (wOut * hOut * scale * scale));
+          }
+          let W = Math.max(20, Math.round(wOut * scale));
+          let H = Math.max(20, Math.round(hOut * scale));
+          let dst = [[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]];
+          // Homografia da saída para a origem (mapeamento inverso):
+          // cada pixel do retângulo pergunta "de onde eu vim na foto?".
+          let hm = solveHomography(dst, q);
+          if (!hm) return null;
+          let out = new Uint8ClampedArray(W * H * 4);
+          let src = srcData.data || srcData;
+          for (let y = 0; y < H; y++) {
+            for (let x = 0; x < W; x++) {
+              let den = hm[6] * x + hm[7] * y + 1;
+              let sx = (hm[0] * x + hm[1] * y + hm[2]) / den;
+              let sy = (hm[3] * x + hm[4] * y + hm[5]) / den;
+              if (sx < 0) sx = 0; else if (sx > sw - 1.001) sx = sw - 1.001;
+              if (sy < 0) sy = 0; else if (sy > sh - 1.001) sy = sh - 1.001;
+              let x0 = sx | 0, y0 = sy | 0;
+              let fx = sx - x0, fy = sy - y0;
+              let i00 = (y0 * sw + x0) * 4;
+              let i10 = i00 + 4, i01 = i00 + sw * 4, i11 = i01 + 4;
+              let o = (y * W + x) * 4;
+              let w00 = (1 - fx) * (1 - fy), w10 = fx * (1 - fy);
+              let w01 = (1 - fx) * fy, w11 = fx * fy;
+              out[o]     = src[i00] * w00 + src[i10] * w10 + src[i01] * w01 + src[i11] * w11;
+              out[o + 1] = src[i00 + 1] * w00 + src[i10 + 1] * w10 + src[i01 + 1] * w01 + src[i11 + 1] * w11;
+              out[o + 2] = src[i00 + 2] * w00 + src[i10 + 2] * w10 + src[i01 + 2] * w01 + src[i11 + 2] * w11;
+              out[o + 3] = 255;
+            }
+          }
+          return { data: out, w: W, h: H };
+        }
+        /**
+         * Desenha uma imagem num canvas novo do tamanho pedido.
+         * @param {HTMLImageElement} img - Imagem fonte.
+         * @param {number} w - Largura do canvas. @param {number} h - Altura.
+         * @returns {HTMLCanvasElement} O canvas desenhado.
+         */
+        function createCanvasFromImage(img, w, h) {
+          let canvas = document.createElement("canvas");
+          canvas.width = w; canvas.height = h;
+          canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+          return canvas;
+        }
+        /**
+         * Ponte entre o mundo do DOM e o núcleo puro de detecção:
+         * reduz o canvas, converte para tons de cinza e chama o detector.
+         * Qualquer falha vira null (a interface então pede ajuste manual).
+         * @param {HTMLCanvasElement} canvas - Foto a analisar.
+         * @param {number} maxDim - Resolução máxima da análise.
+         * @returns {?Object} Mesmo retorno de detectQuadFromGrayscale().
+         */
+        function detectQuadInCanvas(canvas, maxDim) {
+          try {
+            let dims = fitDimensions(canvas.width, canvas.height, maxDim || 640);
+            let small = document.createElement("canvas");
+            small.width = dims.w; small.height = dims.h;
+            let ctx = small.getContext("2d", { willReadFrequently: true });
+            ctx.drawImage(canvas, 0, 0, dims.w, dims.h);
+            let data = ctx.getImageData(0, 0, dims.w, dims.h).data;
+            let gray = new Float32Array(dims.w * dims.h);
+            for (let i = 0, j = 0; i < data.length; i += 4, j++) {
+              // Luminância percebida (ITU-R BT.601): o olho é mais
+              // sensível ao verde, por isso os pesos diferentes.
+              gray[j] = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+            }
+            return detectQuadFromGrayscale(gray, dims.w, dims.h);
+          } catch (e) {
+            return null;
+          }
+        }
+        /**
+         * Retifica o documento de um canvas pelos cantos dados.
+         * @param {HTMLCanvasElement} canvas - Foto original.
+         * @param {Array<Array<number>>} quad - Cantos normalizados (0..1).
+         * @returns {?HTMLCanvasElement} Canvas retificado, ou null se falhar.
+         */
+        function warpCanvasByQuad(canvas, quad) {
+          try {
+            let ctx = canvas.getContext("2d", { willReadFrequently: true });
+            let srcData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            let warped = warpQuadToRectangle(srcData, canvas.width, canvas.height, quad, CONFIG.warpedPageMaxDimension);
+            if (!warped) return null;
+            let out = document.createElement("canvas");
+            out.width = warped.w; out.height = warped.h;
+            out.getContext("2d").putImageData(
+              new ImageData(warped.data, warped.w, warped.h), 0, 0);
+            return out;
+          } catch (e) {
+            return null;
+          }
+        }
+        // Recalcula a imagem final da página a partir da foto original + cantos.
+        /**
+         * Recalcula a imagem final da página a partir da foto original
+         * e dos cantos atuais (após girar ou ajustar bordas, por exemplo).
+         * @param {ScannedPage} page - Página a atualizar (alterada no lugar).
+         */
+        async function refreshPageFromOriginal(page) {
+          let origCanvas = createCanvasFromImage(page.origImg, page.origW, page.origH);
+          let finalCanvas = page.quad ? warpCanvasByQuad(origCanvas, page.quad) : null;
+          if (page.quad && !finalCanvas) { page.quad = null; page.quadSource = null; }
+          if (!finalCanvas) finalCanvas = origCanvas;
+          page.src = finalCanvas.toDataURL("image/jpeg", CONFIG.storedJpegQuality);
+          page.w = finalCanvas.width; page.h = finalCanvas.height;
+          page.img = await loadImage(page.src);
+          refreshPageThumbnail(page);
+          renderInterface();
+        }
+
+        /* ==================================================================
+         * 5. Páginas: criação, filtros de aparência e miniaturas
+         * ================================================================== */
+        /**
+         * Desenha a página com o filtro de aparência aplicado.
+         * O filtro nunca altera a foto guardada: é aplicado só nesta cópia de
+         * saída (prévia, miniatura, JPG ou PDF), cada uma no seu tamanho.
+         * @param {ScannedPage} page - Página a desenhar.
+         * @param {number} maxDim - Maior lado da cópia.
+         * @returns {HTMLCanvasElement} Canvas pronto para exibir ou exportar.
+         */
+        function renderProcessedPage(page, maxDim) {
+          let dims = fitDimensions(page.w, page.h, maxDim);
+          let canvas = document.createElement("canvas");
+          canvas.width = dims.w; canvas.height = dims.h;
+          let ctx = canvas.getContext("2d");
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, dims.w, dims.h);
+          if (page.filter === "cor") ctx.filter = "contrast(1.14) saturate(1.28) brightness(1.03)";
+          else if (page.filter === "original") ctx.filter = "none";
+          else ctx.filter = "none";
+          ctx.drawImage(page.img, 0, 0, dims.w, dims.h);
+          ctx.filter = "none";
+
+          // Filtros em tons de cinza são aplicados pixel a pixel:
+          // "documento" clareia o papel e reforça a tinta com uma curva
+          // suave; "pb" corta essa curva num limiar (só preto ou branco);
+          // "cinza" apenas estica o contraste. Os coeficientes de
+          // luminância ficam inline porque este é um laço quente
+          // (milhões de pixels) e chamada de função custaria caro.
+          if (page.filter === "documento" || page.filter === "pb" || page.filter === "cinza") {
+            let data = ctx.getImageData(0, 0, dims.w, dims.h);
+            let px = data.data;
+            for (let i = 0; i < px.length; i += 4) {
+              let lum = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+              let v;
+              if (page.filter === "cinza") {
+                v = (lum - 18) * 255 / 218;
+              } else {
+                let t = (lum - 55) / 165;
+                if (t < 0) t = 0; if (t > 1) t = 1;
+                v = 255 * Math.pow(t, 0.88);
+                if (page.filter === "pb") v = v > 185 ? 255 : 0;
+              }
+              if (v < 0) v = 0; if (v > 255) v = 255;
+              px[i] = px[i + 1] = px[i + 2] = v;
+              px[i + 3] = 255;
+            }
+            ctx.putImageData(data, 0, 0);
+          }
+          return canvas;
+        }
+        /**
+         * Regera a miniatura da página (com o filtro atual).
+         * @param {ScannedPage} page - Página cuja miniatura será atualizada.
+         */
+        function refreshPageThumbnail(page) {
+          page.thumb = renderProcessedPage(page, CONFIG.thumbnailMaxDimension)
+          .toDataURL("image/jpeg", CONFIG.thumbnailJpegQuality);
+        }
+
+        /**
+         * Cria uma página a partir de uma foto capturada/escolhida.
+         * Guarda a foto original, tenta detectar as bordas automaticamente e,
+         * se conseguir, já entrega a página retificada. Se a detecção falhar,
+         * usa o contorno visto ao vivo pela câmera (quando houver) ou a foto
+         * inteira — o ajuste manual continua disponível depois.
+         * @param {HTMLCanvasElement} canvas - Foto em resolução cheia.
+         * @param {{fallbackQuad: ?Array}} [opts] - Contorno reserva da câmera.
+         * @returns {Promise<ScannedPage>} A página criada e já selecionada.
+         */
+        async function addPageFromCanvas(canvas, opts) {
+          opts = opts || {};
+          let dims = fitDimensions(canvas.width, canvas.height, CONFIG.originalMaxDimension);
+          let origCanvas = document.createElement("canvas");
+          origCanvas.width = dims.w; origCanvas.height = dims.h;
+          origCanvas.getContext("2d").drawImage(canvas, 0, 0, dims.w, dims.h);
+          let origSrc = origCanvas.toDataURL("image/jpeg", CONFIG.storedJpegQuality);
+          let origImg = await loadImage(origSrc);
+
+          // Detecção automática das bordas; se falhar, usa o contorno que a
+          // câmera já tinha visto ao vivo (quando houver) ou a foto inteira.
+          let det = detectQuadInCanvas(origCanvas, CONFIG.detectionMaxDimension);
+          let quad = det ? det.quad : (opts.fallbackQuad || null);
+          let finalCanvas = quad ? warpCanvasByQuad(origCanvas, quad) : null;
+          if (quad && !finalCanvas) quad = null;
+          if (!finalCanvas) finalCanvas = origCanvas;
+
+          let src = finalCanvas.toDataURL("image/jpeg", CONFIG.storedJpegQuality);
+          let img = await loadImage(src);
+          let page = {
+            id: nextId++, src: src, w: finalCanvas.width, h: finalCanvas.height,
+            filter: DEFAULT_FILTER_ID, img: img, thumb: "",
+            origSrc: origSrc, origW: dims.w, origH: dims.h, origImg: origImg,
+            quad: quad, quadSource: quad ? "auto" : null
+          };
+          refreshPageThumbnail(page);
+          pages.push(page);
+          selectedId = page.id;
+          renderInterface();
+          return page;
+        }
+
+        /**
+         * Lê um arquivo de imagem (galeria ou câmera do sistema) e o
+         * transforma em página. createImageBitmap com imageOrientation respeita
+         * a orientação gravada na foto (EXIF), para ela não entrar deitada.
+         * @param {File} file - Arquivo de imagem escolhido.
+         * @returns {Promise<ScannedPage>} A página criada.
+         */
+        async function addPageFromFile(file) {
+          let bitmap = null;
+          try {
+            bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+          } catch (e) {
+            try { bitmap = await createImageBitmap(file); } catch (e2) { bitmap = null; }
+          }
+          let canvas = document.createElement("canvas");
+          if (bitmap) {
+            canvas.width = bitmap.width; canvas.height = bitmap.height;
+            canvas.getContext("2d").drawImage(bitmap, 0, 0);
+            if (bitmap.close) bitmap.close();
+          } else {
+            let url = URL.createObjectURL(file);
+            try {
+              let img = await loadImage(url);
+              canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
+              canvas.getContext("2d").drawImage(img, 0, 0);
+            } finally { URL.revokeObjectURL(url); }
+          }
+          if (!canvas.width || !canvas.height) throw new Error("imagem vazia");
+          return addPageFromCanvas(canvas);
+        }
+
+        /**
+         * Processa os arquivos escolhidos, um a um (sequencial de propósito:
+         * detectar bordas é pesado e o celular agradece não fazer tudo ao mesmo tempo).
+         * @param {FileList} fileList - Arquivos vindos do input.
+         */
+        async function handleSelectedFiles(fileList) {
+          let files = Array.prototype.slice.call(fileList || []).filter(function (f) {
+            return !f.type || f.type.indexOf("image/") === 0;
+          });
+          if (!files.length) return;
+          showStatus("");
+          let added = 0, detected = 0;
+          for (let i = 0; i < files.length; i++) {
+            try {
+              let addedPage = await addPageFromFile(files[i]);
+              added++;
+              if (addedPage && addedPage.quad) detected++;
+            } catch (e) { /* segue para a próxima */ }
+          }
+          if (added) {
+            if (added === 1) {
+              showToast(detected ? "Página adicionada — bordas detectadas e perspectiva corrigida"
+                             : "Página adicionada — ajuste as bordas se precisar");
+            } else {
+              showToast(added + " páginas adicionadas" +
+                (detected ? " (" + detected + " com bordas detectadas)" : ""));
+            }
+            scrollToEditor();
+          } else {
+            showStatus("Não consegui ler essa imagem. Tente outra foto, em JPG ou PNG.");
+          }
+        }
+
+        /* ==================================================================
+         * 6. Interface: desenhar a tela a partir do estado
+         * ==================================================================
+         * A tela é sempre um reflexo de `pages` + `selectedId`. Toda ação
+         * que muda o estado termina chamando renderInterface(), que redesenha
+         * contadores, miniaturas e editor. Um único caminho de atualização
+         * evita a tela ficar dessincronizada dos dados.
+         */
+        /**
+         * @param {string} id - Id do filtro. @returns {string} Nome exibido.
+         */
+        function filterLabel(id) {
+          for (let i = 0; i < PAGE_FILTERS.length; i++) if (PAGE_FILTERS[i].id === id) return PAGE_FILTERS[i].label;
+          return id;
+        }
+        /**
+         * Redesenha contadores, miniaturas e editor a partir do estado.
+         * Chamada depois de qualquer mudança em `pages` ou `selectedId`.
+         */
+        function renderInterface() {
+          let n = pages.length;
+          elementById("emptyState").style.display = n ? "none" : "";
+          elementById("pageCount").textContent = n === 0 ? "nenhuma página" : n === 1 ? "1 página" : n + " páginas";
+          elementById("pdfCount").textContent = n === 1 ? "1 página" : n + " páginas";
+          elementById("camCount").textContent = n + " pág.";
+          elementById("btnClear").hidden = n === 0;
+          elementById("btnPdf").disabled = n === 0;
+          elementById("btnShare").disabled = n === 0;
+          elementById("btnWhatsApp").disabled = n === 0;
+
+          let box = elementById("thumbs");
+          box.innerHTML = "";
+          pages.forEach(function (page, idx) {
+            let b = document.createElement("button");
+            b.type = "button";
+            b.className = "thumb" + (page.id === selectedId ? " selected" : "");
+            b.setAttribute("aria-label", "Editar página " + (idx + 1));
+            let im = document.createElement("img");
+            im.src = page.thumb;
+            im.alt = "";
+            let meta = document.createElement("span");
+            meta.className = "meta";
+            let num = document.createElement("span");
+            num.className = "num"; num.textContent = "Pág. " + (idx + 1);
+            let fl = document.createElement("span");
+            fl.textContent = filterLabel(page.filter);
+            meta.appendChild(num); meta.appendChild(fl);
+            b.appendChild(im); b.appendChild(meta);
+            b.addEventListener("click", function () {
+              selectedId = page.id;
+              exitEdgeEditing();
+              renderInterface();
+            });
+            box.appendChild(b);
+          });
+
+          renderEditor();
+        }
+
+        /**
+         * Redesenha o editor da página selecionada: prévia com filtro,
+         * botões de filtro, estado dos botões de ordem e situação das bordas.
+         */
+        function renderEditor() {
+          let page = getSelectedPage();
+          let editor = elementById("editor");
+          if (!page) { editor.classList.remove("open"); return; }
+          editor.classList.add("open");
+
+          let preview = renderProcessedPage(page, CONFIG.previewMaxDimension);
+          let pc = elementById("previewCanvas");
+          pc.width = preview.width; pc.height = preview.height;
+          pc.getContext("2d").drawImage(preview, 0, 0);
+
+          let chips = elementById("filterChips");
+          chips.innerHTML = "";
+          PAGE_FILTERS.forEach(function (f) {
+            let c = document.createElement("button");
+            c.type = "button";
+            c.className = "chip";
+            c.textContent = f.label;
+            c.setAttribute("aria-pressed", page.filter === f.id ? "true" : "false");
+            c.addEventListener("click", function () {
+              page.filter = f.id;
+              refreshPageThumbnail(page);
+              renderInterface();
+            });
+            chips.appendChild(c);
+          });
+
+          let idx = pages.indexOf(page);
+          elementById("btnMoveUp").disabled = idx <= 0;
+          elementById("btnMoveDown").disabled = idx >= pages.length - 1;
+
+          let status = elementById("edgeStatus");
+          status.classList.toggle("ok", !!page.quad);
+          elementById("edgeStatusText").textContent = page.quad
+            ? (page.quadSource === "manual"
+                ? "Bordas ajustadas manualmente e perspectiva corrigida."
+                : "Bordas detectadas automaticamente e perspectiva corrigida.")
+            : "Não detectei as bordas nesta foto. Toque em Ajustar bordas para marcar os cantos.";
+        }
+
+        /**
+         * Rola a tela até o editor, se ele estiver visível.
+         */
+        function scrollToEditor() {
+          let ed = elementById("editor");
+          if (ed.classList.contains("open")) {
+            ed.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          }
+        }
+
+        /* ==================================================================
+         * 7. Câmera embutida e detecção de bordas ao vivo
+         * ================================================================== */
+        /**
+         * Abre a câmera embutida (getUserMedia) e começa a detecção ao vivo.
+         * Se algo impedir (permissão negada, sem câmera, câmera ocupada), explica
+         * o motivo e destaca o botão Fotografar como caminho alternativo.
+         */
+        async function startCamera() {
+          showStatus("");
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            handleCameraUnavailable("Este navegador não liberou a câmera aqui dentro. Use o botão Fotografar, que abre a câmera do aparelho.");
+            return;
+          }
+          stopCamera();
+          try {
+            // "ideal" = preferência, não exigência: se o aparelho não
+            // tiver essa resolução/câmera, o navegador entrega o mais
+            // próximo em vez de falhar.
+            stream = await navigator.mediaDevices.getUserMedia({
+              video: {
+                facingMode: { ideal: facing },
+                width: { ideal: 1920 },
+                height: { ideal: 1920 }
+              },
+              audio: false
+            });
+          } catch (err) {
+            let msg = "Não consegui abrir a câmera.";
+            if (err && (err.name === "NotAllowedError" || err.name === "SecurityError")) {
+              msg = "A permissão da câmera foi negada ou está bloqueada aqui. Use o botão Fotografar, que abre a câmera do aparelho, ou libere a câmera nas permissões do navegador.";
+            } else if (err && err.name === "NotFoundError") {
+              msg = "Nenhuma câmera foi encontrada neste aparelho. Você pode escolher uma foto da galeria.";
+            } else if (err && err.name === "NotReadableError") {
+              msg = "A câmera está em uso por outro aplicativo. Feche-o e tente de novo, ou use o botão Fotografar.";
+            }
+            handleCameraUnavailable(msg);
+            return;
+          }
+          let video = elementById("video");
+          video.srcObject = stream;
+          elementById("camera").classList.add("open");
+          try { await video.play(); } catch (e) { /* autoplay mudo costuma funcionar */ }
+          updateTorchButton();
+          startLiveDetection();
+          elementById("camera").scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+        /**
+         * Mostra o erro da câmera e chama atenção para o plano B.
+         * @param {string} msg - Explicação amigável do que aconteceu.
+         */
+        function handleCameraUnavailable(msg) {
+          showStatus(msg);
+          let label = elementById("labelPhoto");
+          label.classList.add("pulse");
+          setTimeout(function () { label.classList.remove("pulse"); }, CONFIG.cameraFallbackHighlightMs);
+          label.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+        /**
+         * Fecha a câmera e libera o aparelho (para todas as trilhas).
+         * Importante para o indicador de câmera do sistema apagar de verdade.
+         */
+        function stopCamera() {
+          stopLiveDetection();
+          if (stream) {
+            stream.getTracks().forEach(function (t) { t.stop(); });
+            stream = null;
+          }
+          torchOn = false;
+          elementById("video").srcObject = null;
+          elementById("camera").classList.remove("open");
+        }
+        /**
+         * @returns {?MediaStreamTrack} Trilha de vídeo ativa, ou null.
+         */
+        function getCameraVideoTrack() {
+          return stream ? stream.getVideoTracks()[0] : null;
+        }
+        /**
+         * Mostra o botão de lanterna só se o aparelho suportar (torch).
+         */
+        function updateTorchButton() {
+          let track = getCameraVideoTrack();
+          let btn = elementById("btnTorch");
+          let caps = track && track.getCapabilities ? track.getCapabilities() : {};
+          btn.hidden = !caps.torch;
+          btn.setAttribute("aria-pressed", torchOn ? "true" : "false");
+        }
+
+        /* Detecção de bordas ao vivo sobre o vídeo (quadro reduzido). */
+        /**
+         * Começa a analisar o vídeo periodicamente em busca do documento.
+         */
+        function startLiveDetection() {
+          stopLiveDetection();
+          lastLiveQuad = null;
+          drawLiveDetectionOverlay(null);
+          liveTimer = setInterval(runLiveDetectionTick, CONFIG.liveDetectionIntervalMs);
+        }
+        /**
+         * Para a análise ao vivo e apaga o contorno desenhado.
+         */
+        function stopLiveDetection() {
+          if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
+          lastLiveQuad = null;
+          drawLiveDetectionOverlay(null);
+        }
+        /**
+         * Um ciclo da detecção ao vivo: reduz o quadro atual do vídeo,
+         * converte para tons de cinza, detecta e desenha o contorno. Um contorno
+         * recente continua exibido por um instante mesmo se um quadro falhar,
+         * para a linha não ficar piscando.
+         */
+        function runLiveDetectionTick() {
+          let video = elementById("video");
+          if (!stream || document.hidden || !video.videoWidth) return;
+          try {
+            let scale = Math.min(1, CONFIG.liveDetectionMaxDimension / Math.max(video.videoWidth, video.videoHeight));
+            let w = Math.max(40, Math.round(video.videoWidth * scale));
+            let h = Math.max(40, Math.round(video.videoHeight * scale));
+            if (!liveCanvas) liveCanvas = document.createElement("canvas");
+            liveCanvas.width = w; liveCanvas.height = h;
+            let ctx = liveCanvas.getContext("2d", { willReadFrequently: true });
+            ctx.drawImage(video, 0, 0, w, h);
+            let data = ctx.getImageData(0, 0, w, h).data;
+            let gray = new Float32Array(w * h);
+            for (let i = 0, j = 0; i < data.length; i += 4, j++) {
+              // Luminância percebida (ITU-R BT.601): o olho é mais
+              // sensível ao verde, por isso os pesos diferentes.
+              gray[j] = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+            }
+            let det = detectQuadFromGrayscale(gray, w, h);
+            if (det) {
+              lastLiveQuad = det.quad;
+              lastLiveAt = Date.now();
+              drawLiveDetectionOverlay(det.quad);
+            } else {
+              if (Date.now() - lastLiveAt > CONFIG.liveQuadDisplayMaxAgeMs) lastLiveQuad = null;
+              drawLiveDetectionOverlay(lastLiveQuad);
+            }
+          } catch (e) { /* mantém a prévia sem contorno */ }
+        }
+        /**
+         * Desenha o contorno detectado sobre o vídeo.
+         * O vídeo usa object-fit: cover (recorta para preencher), então os cantos
+         * normalizados precisam ser projetados na área realmente exibida.
+         * @param {?Array<Array<number>>} quad - Cantos normalizados, ou null p/ apagar.
+         */
+        function drawLiveDetectionOverlay(quad) {
+          let poly = elementById("camPoly");
+          let hint = elementById("camHint");
+          let video = elementById("video");
+          let stage = video.parentElement;
+          if (!quad || !video.videoWidth) {
+            poly.setAttribute("points", "");
+            poly.setAttribute("hidden", "");
+            stage.classList.remove("has-quad");
+            hint.classList.remove("detected");
+            hint.textContent = "Enquadre o documento — as bordas são detectadas sozinhas";
+            return;
+          }
+          // O vídeo usa object-fit: cover; projeta o quadrilátero nessa área.
+          let rect = stage.getBoundingClientRect();
+          let cover = Math.max(rect.width / video.videoWidth, rect.height / video.videoHeight);
+          let dw = video.videoWidth * cover, dh = video.videoHeight * cover;
+          let ox = (rect.width - dw) / 2, oy = (rect.height - dh) / 2;
+          elementById("camOverlay").setAttribute("viewBox", "0 0 " + rect.width + " " + rect.height);
+          poly.setAttribute("points", quad.map(function (pt) {
+            return (ox + pt[0] * dw).toFixed(1) + "," + (oy + pt[1] * dh).toFixed(1);
+          }).join(" "));
+          poly.removeAttribute("hidden");
+          stage.classList.add("has-quad");
+          hint.classList.add("detected");
+          hint.textContent = "Documento detectado — toque no botão verde";
+        }
+
+        /* ----- Eventos: câmera e captura ----- */
+        elementById("btnCamera").addEventListener("click", startCamera);
+        elementById("btnCloseCam").addEventListener("click", stopCamera);
+        elementById("btnDoneCam").addEventListener("click", function () {
+          stopCamera();
+          if (pages.length) scrollToEditor();
+        });
+        elementById("btnSwitch").addEventListener("click", function () {
+          facing = facing === "environment" ? "user" : "environment";
+          startCamera();
+        });
+        elementById("btnTorch").addEventListener("click", async function () {
+          let track = getCameraVideoTrack();
+          if (!track) return;
+          torchOn = !torchOn;
+          try {
+            await track.applyConstraints({ advanced: [{ torch: torchOn }] });
+          } catch (e) { torchOn = !torchOn; }
+          updateTorchButton();
+        });
+        elementById("btnShoot").addEventListener("click", async function () {
+          let video = elementById("video");
+          if (!stream || !video.videoWidth) return;
+          let canvas = document.createElement("canvas");
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+          canvas.getContext("2d").drawImage(video, 0, 0);
+          let flash = elementById("camFlash");
+          flash.classList.remove("go");
+          void flash.offsetWidth;
+          flash.classList.add("go");
+          let fallback = (lastLiveQuad && Date.now() - lastLiveAt < CONFIG.liveQuadCaptureMaxAgeMs) ? lastLiveQuad : null;
+          let captured = await addPageFromCanvas(canvas, { fallbackQuad: fallback });
+          showToast(captured.quad
+            ? "Página " + pages.length + " capturada com bordas detectadas — fotografe a próxima ou toque em Concluir"
+            : "Página " + pages.length + " capturada — fotografe a próxima ou toque em Concluir");
+        });
+        window.addEventListener("pagehide", stopCamera);
+
+        /* ----- Eventos: fotografar / escolher da galeria ----- */
+        // Limpar o value permite escolher o mesmo arquivo de novo depois.
+        elementById("inputPhoto").addEventListener("change", function (e) {
+          handleSelectedFiles(e.target.files);
+          e.target.value = "";
+        });
+        elementById("inputGallery").addEventListener("change", function (e) {
+          handleSelectedFiles(e.target.files);
+          e.target.value = "";
+        });
+
+        /* ==================================================================
+         * 8. Editor de páginas: girar, ordenar, excluir e ajustar bordas
+         * ================================================================== */
+        /* ----- Eventos: ferramentas do editor ----- */
+        elementById("btnRotate").addEventListener("click", async function () {
+          let page = getSelectedPage(); if (!page) return;
+          let canvas = document.createElement("canvas");
+          canvas.width = page.origH; canvas.height = page.origW;
+          let ctx = canvas.getContext("2d");
+          ctx.translate(canvas.width / 2, canvas.height / 2);
+          ctx.rotate(Math.PI / 2);
+          ctx.drawImage(page.origImg, -page.origW / 2, -page.origH / 2, page.origW, page.origH);
+          page.origSrc = canvas.toDataURL("image/jpeg", CONFIG.storedJpegQuality);
+          page.origW = canvas.width; page.origH = canvas.height;
+          page.origImg = await loadImage(page.origSrc);
+          if (page.quad) {
+            // Gira os cantos junto: (x, y) -> (1 - y, x), reordenando o ciclo.
+            let q = page.quad.map(function (pt) { return [1 - pt[1], pt[0]]; });
+            page.quad = [q[3], q[0], q[1], q[2]];
+          }
+          await refreshPageFromOriginal(page);
+          showToast("Página girada");
+        });
+
+        /**
+         * Move a página selecionada uma posição na ordem do PDF.
+         * @param {number} dir - -1 para antes, +1 para depois.
+         */
+        function moveSelectedPage(dir) {
+          let page = getSelectedPage(); if (!page) return;
+          let idx = pages.indexOf(page);
+          let j = idx + dir;
+          if (j < 0 || j >= pages.length) return;
+          pages[idx] = pages[j]; pages[j] = page;
+          renderInterface();
+        }
+        elementById("btnMoveUp").addEventListener("click", function () { moveSelectedPage(-1); });
+        elementById("btnMoveDown").addEventListener("click", function () { moveSelectedPage(1); });
+
+        elementById("btnDelete").addEventListener("click", function () {
+          let page = getSelectedPage(); if (!page) return;
+          let idx = pages.indexOf(page);
+          pages.splice(idx, 1);
+          let next = pages[Math.min(idx, pages.length - 1)];
+          selectedId = next ? next.id : null;
+          exitEdgeEditing();
+          renderInterface();
+          showToast("Página excluída");
+        });
+
+        // "Limpar" pede confirmação no próprio botão (dois toques),
+        // sem caixa de diálogo: o primeiro toque arma, o segundo apaga.
+        let clearArmed = false, clearTimer = null;
+        elementById("btnClear").addEventListener("click", function () {
+          if (!clearArmed) {
+            clearArmed = true;
+            this.textContent = "Confirmar?";
+            let btn = this;
+            clearTimer = setTimeout(function () {
+              clearArmed = false; btn.textContent = "Limpar";
+            }, CONFIG.clearConfirmationWindowMs);
+            return;
+          }
+          clearTimeout(clearTimer);
+          clearArmed = false;
+          this.textContent = "Limpar";
+          pages = []; selectedId = null;
+          exitEdgeEditing();
+          renderInterface();
+          showToast("Todas as páginas foram removidas");
+        });
+
+        elementById("btnJpg").addEventListener("click", function () {
+          let page = getSelectedPage(); if (!page) return;
+          let idx = pages.indexOf(page) + 1;
+          let canvas = renderProcessedPage(page, CONFIG.downloadedJpegMaxDimension);
+          canvas.toBlob(function (blob) {
+            if (blob) downloadBlob(blob, getSanitizedFileBaseName() + "-pagina-" + idx + ".jpg");
+          }, "image/jpeg", CONFIG.downloadedJpegQuality);
+        });
+
+        /* ----- Ajuste manual dos 4 cantos (arrastar com o dedo/mouse) ----- */
+        let edgeQuad = null;
+        let editingEdges = false;
+
+        /**
+         * Cópia independente dos 4 cantos (evita alterar o original).
+         * @param {Array<Array<number>>} q - Cantos. @returns {Array<Array<number>>} Cópia.
+         */
+        function cloneQuad(q) { return q.map(function (pt) { return pt.slice(); }); }
+        /**
+         * Desenha o quadrilátero editável sobre a foto original:
+         * sombra fora do documento, contorno e as 4 alças arrastáveis.
+         * A foto usa object-fit: contain, então a camada de desenho é posicionada
+         * exatamente sobre a área exibida da imagem.
+         */
+        function drawEdgeOverlay() {
+          if (!edgeQuad) return;
+          let stage = elementById("edgeStage");
+          let img = elementById("edgeImg");
+          if (!img.naturalWidth) return;
+          // A imagem usa object-fit: contain; acha a área realmente exibida.
+          let sw = stage.clientWidth, sh = stage.clientHeight;
+          let scale = Math.min(sw / img.naturalWidth, sh / img.naturalHeight);
+          let dw = img.naturalWidth * scale, dh = img.naturalHeight * scale;
+          let overlay = elementById("edgeOverlay");
+          overlay.style.left = ((sw - dw) / 2) + "px";
+          overlay.style.top = ((sh - dh) / 2) + "px";
+          overlay.style.width = dw + "px";
+          overlay.style.height = dh + "px";
+          let pts = edgeQuad.map(function (pt) {
+            return (pt[0] * 100).toFixed(2) + "," + (pt[1] * 100).toFixed(2);
+          }).join(" ");
+          elementById("edgePoly").setAttribute("points", pts);
+          elementById("edgeShade").setAttribute("d",
+            "M0,0 H100 V100 H0 Z M" +
+            edgeQuad.map(function (pt) {
+              return (pt[0] * 100).toFixed(2) + "," + (pt[1] * 100).toFixed(2);
+            }).join(" L") + " Z");
+          let handles = overlay.querySelectorAll(".handle");
+          handles.forEach(function (handle) {
+            let pt = edgeQuad[parseInt(handle.dataset.corner, 10)];
+            handle.style.left = (pt[0] * 100) + "%";
+            handle.style.top = (pt[1] * 100) + "%";
+          });
+        }
+        /**
+         * Abre o ajuste manual de bordas da página selecionada,
+         * partindo dos cantos atuais (ou de um retângulo generoso, se não houver).
+         */
+        function enterEdgeEditing() {
+          let page = getSelectedPage(); if (!page) return;
+          editingEdges = true;
+          edgeQuad = page.quad ? cloneQuad(page.quad)
+            : [[0.06, 0.06], [0.94, 0.06], [0.94, 0.94], [0.06, 0.94]];
+          elementById("previewWrap").hidden = true;
+          elementById("edgeWrap").hidden = false;
+          let img = elementById("edgeImg");
+          img.onload = drawEdgeOverlay;
+          img.src = page.origSrc;
+          if (img.complete && img.naturalWidth) drawEdgeOverlay();
+        }
+        /**
+         * Fecha o ajuste manual e volta à prévia da página.
+         */
+        function exitEdgeEditing() {
+          editingEdges = false;
+          edgeQuad = null;
+          elementById("edgeWrap").hidden = true;
+          elementById("previewWrap").hidden = false;
+        }
+        elementById("btnEdges").addEventListener("click", enterEdgeEditing);
+        elementById("btnEdgeCancel").addEventListener("click", exitEdgeEditing);
+        elementById("btnEdgeFull").addEventListener("click", function () {
+          edgeQuad = [[0, 0], [1, 0], [1, 1], [0, 1]];
+          drawEdgeOverlay();
+        });
+        elementById("btnEdgeAuto").addEventListener("click", function () {
+          let page = getSelectedPage(); if (!page) return;
+          let det = detectQuadInCanvas(
+            createCanvasFromImage(page.origImg, page.origW, page.origH),
+            CONFIG.detectionMaxDimension);
+          if (det) {
+            edgeQuad = det.quad;
+            drawEdgeOverlay();
+            showToast("Bordas detectadas — confira os cantos e aplique");
+          } else {
+            showToast("Não detectei as bordas nesta foto — arraste os cantos manualmente");
+          }
+        });
+        elementById("btnEdgeApply").addEventListener("click", async function () {
+          let page = getSelectedPage(); if (!page || !edgeQuad) return;
+          let isFull = edgeQuad.every(function (pt) {
+            return (pt[0] < 0.005 || pt[0] > 0.995) && (pt[1] < 0.005 || pt[1] > 0.995);
+          });
+          if (isFull) {
+            page.quad = null;
+            page.quadSource = null;
+          } else {
+            let pxQuad = edgeQuad.map(function (pt) {
+              return [pt[0] * page.origW, pt[1] * page.origH];
+            });
+            if (!isValidQuad(pxQuad, page.origW, page.origH)) {
+              showToast("Os cantos estão cruzados ou perto demais — ajuste e tente de novo");
+              return;
+            }
+            page.quad = cloneQuad(edgeQuad);
+            page.quadSource = "manual";
+          }
+          exitEdgeEditing();
+          await refreshPageFromOriginal(page);
+          showToast(isFull ? "Página com a imagem inteira" : "Perspectiva corrigida");
+        });
+        window.addEventListener("resize", function () {
+          if (editingEdges) drawEdgeOverlay();
+          if (stream && lastLiveQuad) drawLiveDetectionOverlay(lastLiveQuad);
+        });
+
+        /**
+         * Liga o arrastar dos cantos (e do contorno inteiro) com Pointer
+         * Events, que unificam dedo, mouse e caneta numa API só. A captura do
+         * ponteiro garante que o arrasto continua mesmo se o dedo sair da alça.
+         */
+        (function setupEdgeDragging() {
+          let overlay = elementById("edgeOverlay");
+          let drag = null;
+          /**
+           * Converte a posição do dedo/mouse em frações 0..1 da foto.
+           * @param {PointerEvent} e - Evento de ponteiro.
+           * @returns {{x: number, y: number}} Posição normalizada, limitada à foto.
+           */
+          function normalizedPointFromEvent(e) {
+            let r = overlay.getBoundingClientRect();
+            return {
+              x: Math.max(0, Math.min(1, (e.clientX - r.left) / (r.width || 1))),
+              y: Math.max(0, Math.min(1, (e.clientY - r.top) / (r.height || 1)))
+            };
+          }
+          /**
+           * O ponto está dentro do quadrilátero? (ray casting: conta quantas
+           * vezes um raio horizontal cruza as bordas). Permite arrastar o contorno
+           * inteiro pegando pelo meio, não só pelos cantos.
+           * @param {{x: number, y: number}} pt - Ponto normalizado.
+           * @param {Array<Array<number>>} q - Cantos normalizados.
+           * @returns {boolean} true se estiver dentro.
+           */
+          function isPointInsideQuad(pt, q) {
+            let inside = false;
+            for (let i = 0, j = 3; i < 4; j = i++) {
+              let xi = q[i][0], yi = q[i][1], xj = q[j][0], yj = q[j][1];
+              if ((yi > pt.y) !== (yj > pt.y) &&
+                  pt.x < (xj - xi) * (pt.y - yi) / (yj - yi) + xi) inside = !inside;
+            }
+            return inside;
+          }
+          overlay.addEventListener("pointerdown", function (e) {
+            if (!edgeQuad) return;
+            e.preventDefault();
+            overlay.setPointerCapture(e.pointerId);
+            let corner = e.target && e.target.dataset ? e.target.dataset.corner : null;
+            let start = normalizedPointFromEvent(e);
+            if (corner !== null && corner !== undefined) {
+              drag = { corner: parseInt(corner, 10) };
+            } else if (isPointInsideQuad(start, edgeQuad)) {
+              drag = { corner: -1, start: start, quad: cloneQuad(edgeQuad) };
+            } else {
+              drag = null;
+            }
+          });
+          overlay.addEventListener("pointermove", function (e) {
+            if (!drag || !edgeQuad) return;
+            let p = normalizedPointFromEvent(e);
+            if (drag.corner >= 0) {
+              edgeQuad[drag.corner] = [p.x, p.y];
+            } else {
+              let dx = p.x - drag.start.x, dy = p.y - drag.start.y;
+              let xs = drag.quad.map(function (pt) { return pt[0]; });
+              let ys = drag.quad.map(function (pt) { return pt[1]; });
+              dx = Math.max(-Math.min.apply(null, xs), Math.min(dx, 1 - Math.max.apply(null, xs)));
+              dy = Math.max(-Math.min.apply(null, ys), Math.min(dy, 1 - Math.max.apply(null, ys)));
+              edgeQuad = drag.quad.map(function (pt) { return [pt[0] + dx, pt[1] + dy]; });
+            }
+            drawEdgeOverlay();
+          });
+          /**
+           * Encerra o arrasto atual.
+           */
+          function end() { drag = null; }
+          overlay.addEventListener("pointerup", end);
+          overlay.addEventListener("pointercancel", end);
+        })();
+
+        /* ==================================================================
+         * 9. Geração do PDF (sem biblioteca: o arquivo é montado à mão)
+         * ==================================================================
+         * Um PDF é, no fundo, um arquivo de texto com objetos numerados e
+         * fluxos binários. Aqui cada página vira: um objeto de página, um
+         * objeto de conteúdo (onde desenhar) e um objeto de imagem JPEG
+         * embutida. No fim vai a tabela xref, o índice que diz em qual byte
+         * cada objeto começa — por isso contamos os bytes ao montar.
+         */
+        /**
+         * Nome de arquivo limpo a partir do campo de texto: sem acentos,
+         * sem caracteres que sistemas de arquivo rejeitam, espaços viram hífen.
+         * @returns {string} Nome base seguro (sem extensão).
+         */
+        function getSanitizedFileBaseName() {
+          let raw = (elementById("pdfName").value || "documento").trim();
+          let clean = raw
+            .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+            .replace(/[^a-zA-Z0-9-_ ]+/g, "")
+            .replace(/\s+/g, "-")
+            .replace(/-+/g, "-")
+            .replace(/^-|-$/g, "");
+          return clean || "documento";
+        }
+        /**
+         * Converte base64 em bytes crus (para embutir o JPEG no PDF).
+         * @param {string} b64 - Texto em base64. @returns {Uint8Array} Os bytes.
+         */
+        function base64ToBytes(b64) {
+          let bin = atob(b64);
+          let bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          return bytes;
+        }
+
+        /**
+         * Monta o PDF completo com todas as páginas, na ordem atual.
+         * Cada página é desenhada centralizada na folha escolhida, respeitando a
+         * margem; página deitada gira a folha. Ver o cabeçalho da seção 9.
+         * Resolução e qualidade vêm de quem chama: é isso que permite à
+         * compressão remontar o PDF cada vez menor até caber no limite.
+         * @param {number} maxDim - Maior lado de cada imagem, em pixels.
+         * @param {number} jpegQ - Qualidade JPEG das imagens (0 a 1).
+         * @returns {Blob} O arquivo PDF pronto para baixar/compartilhar.
+         */
+        function buildPdfBlob(maxDim, jpegQ) {
+          let sizeSel = elementById("pdfSize").value;
+          let margin = parseFloat(elementById("pdfMargin").value) || 0;
+          // Folhas em pontos tipográficos (1 ponto = 1/72 de polegada),
+          // a unidade de medida interna do PDF. Formato: [largura, altura].
+          const PAGE_SIZES_POINTS = { a4: [595.28, 841.89], carta: [612, 792] };
+
+          let pageData = pages.map(function (page) {
+            let canvas = renderProcessedPage(page, maxDim);
+            let dataUrl = canvas.toDataURL("image/jpeg", jpegQ);
+            let bytes = base64ToBytes(dataUrl.split(",")[1]);
+            let pw, ph;
+            if (sizeSel === "original") {
+              pw = canvas.width * 72 / 200;
+              ph = canvas.height * 72 / 200;
+            } else {
+              let s = PAGE_SIZES_POINTS[sizeSel] || PAGE_SIZES_POINTS.a4;
+              pw = s[0]; ph = s[1];
+              if (canvas.width > canvas.height) { let tmp = pw; pw = ph; ph = tmp; }
+            }
+            let availW = Math.max(10, pw - margin * 2);
+            let availH = Math.max(10, ph - margin * 2);
+            let scale = Math.min(availW / canvas.width, availH / canvas.height);
+            let dw = canvas.width * scale, dh = canvas.height * scale;
+            return {
+              bytes: bytes, iw: canvas.width, ih: canvas.height,
+              pw: pw, ph: ph, dw: dw, dh: dh,
+              x: (pw - dw) / 2, y: (ph - dh) / 2
+            };
+          });
+
+          let enc = new TextEncoder();
+          let parts = [];
+          let length = 0;
+          let offsets = [];
+          /**
+           * Acrescenta texto ou bytes ao PDF contando o total de bytes.
+           * A contagem exata é o que permite montar a tabela xref no final.
+           */
+          function push(data) {
+            let bytes = typeof data === "string" ? enc.encode(data) : data;
+            parts.push(bytes);
+            length += bytes.length;
+          }
+          /**
+           * Formata número do PDF com no máximo 2 casas decimais.
+           */
+          function num(n) { return Math.round(n * 100) / 100; }
+
+          push("%PDF-1.4\n");
+          let totalObjects = 2 + pageData.length * 3;
+
+          offsets[1] = length;
+          push("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+
+          let kids = pageData.map(function (_, i) { return (3 + i * 3) + " 0 R"; }).join(" ");
+          offsets[2] = length;
+          push("2 0 obj\n<< /Type /Pages /Kids [" + kids + "] /Count " + pageData.length + " >>\nendobj\n");
+
+          pageData.forEach(function (d, i) {
+            let pageObj = 3 + i * 3, contentObj = 4 + i * 3, imageObj = 5 + i * 3;
+            offsets[pageObj] = length;
+            push(pageObj + " 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + num(d.pw) + " " + num(d.ph) +
+              "] /Resources << /XObject << /Im" + i + " " + imageObj + " 0 R >> >> /Contents " + contentObj + " 0 R >>\nendobj\n");
+
+            let content = "q " + num(d.dw) + " 0 0 " + num(d.dh) + " " + num(d.x) + " " + num(d.y) + " cm /Im" + i + " Do Q\n";
+            offsets[contentObj] = length;
+            push(contentObj + " 0 obj\n<< /Length " + enc.encode(content).length + " >>\nstream\n" + content + "endstream\nendobj\n");
+
+            offsets[imageObj] = length;
+            push(imageObj + " 0 obj\n<< /Type /XObject /Subtype /Image /Width " + d.iw + " /Height " + d.ih +
+              " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + d.bytes.length + " >>\nstream\n");
+            push(d.bytes);
+            push("\nendstream\nendobj\n");
+          });
+
+          // Tabela xref: o índice do PDF. Cada linha diz em qual byte
+          // começa um objeto; leitores usam isso para pular direto a ele.
+          let xrefPos = length;
+          let xref = "xref\n0 " + (totalObjects + 1) + "\n0000000000 65535 f \n";
+          for (let i = 1; i <= totalObjects; i++) {
+            let off = String(offsets[i]);
+            while (off.length < 10) off = "0" + off;
+            xref += off + " 00000 n \n";
+          }
+          xref += "trailer\n<< /Size " + (totalObjects + 1) + " /Root 1 0 R >>\nstartxref\n" + xrefPos + "\n%%EOF\n";
+          push(xref);
+
+          return new Blob(parts, { type: "application/pdf" });
+        }
+
+        /**
+         * Dispara o download de um Blob com o nome dado, via link temporário.
+         * @param {Blob} blob - Conteúdo. @param {string} filename - Nome do arquivo.
+         */
+        function downloadBlob(blob, filename) {
+          let url = URL.createObjectURL(blob);
+          let a = document.createElement("a");
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(function () { URL.revokeObjectURL(url); }, CONFIG.downloadUrlRevokeDelayMs);
+        }
+
+        /* ----- Compressão, histórico e envio ----- */
+
+        /**
+         * Formata um tamanho de arquivo do jeito que a pessoa lê na tela,
+         * em português: "842 KB", "1,25 MB". Usa o MB decimal (1 MB =
+         * 1.000.000 de bytes), o mesmo critério do limite de compressão.
+         * @param {number} bytes - Tamanho em bytes.
+         * @returns {string} Tamanho formatado.
+         */
+        function formatFileSize(bytes) {
+          if (bytes < 1000) return bytes + " B";
+          if (bytes < 1000000) return Math.round(bytes / 1000) + " KB";
+          return (bytes / 1000000).toFixed(2).replace(".", ",") + " MB";
+        }
+
+        /**
+         * Escada de compressão: da melhor qualidade para a menor.
+         * Cada degrau reduz a resolução (maior lado da imagem) e a qualidade
+         * JPEG. A compressão desce a escada só até o PDF caber no limite,
+         * preservando o máximo de nitidez que o tamanho permite.
+         */
+        const PDF_COMPRESSION_STEPS = Object.freeze([
+          { maxDimension: 2200, jpegQuality: 0.87 },
+          { maxDimension: 2000, jpegQuality: 0.82 },
+          { maxDimension: 1800, jpegQuality: 0.78 },
+          { maxDimension: 1600, jpegQuality: 0.72 },
+          { maxDimension: 1400, jpegQuality: 0.66 },
+          { maxDimension: 1200, jpegQuality: 0.60 },
+          { maxDimension: 1000, jpegQuality: 0.54 },
+          { maxDimension: 850, jpegQuality: 0.48 },
+          { maxDimension: 700, jpegQuality: 0.42 },
+          { maxDimension: 550, jpegQuality: 0.36 },
+          { maxDimension: 420, jpegQuality: 0.32 },
+          { maxDimension: 320, jpegQuality: 0.28 }
+        ]);
+
+        /**
+         * Monta o PDF reduzindo qualidade/resolução até caber no limite.
+         * Em vez de testar degrau por degrau (montar o PDF muitas vezes é
+         * lento), estima o salto: o tamanho do arquivo acompanha mais ou
+         * menos o número de pixels, que cresce com o quadrado da resolução
+         * — daí a raiz quadrada para achar a resolução que deve caber, com
+         * uma folga de 8%. Se couber com folga grande demais, sobe degraus
+         * de volta para recuperar nitidez sem passar do limite. Na prática
+         * são 2 a 4 montagens.
+         * @param {number} limitBytes - Tamanho máximo aceito, em bytes.
+         * @returns {{blob: Blob, fitted: boolean}} O PDF gerado e se ele
+         *   coube no limite (com páginas demais, nem o menor degrau cabe;
+         *   nesse caso devolve o menor arquivo possível e fitted=false,
+         *   para a interface avisar com honestidade).
+         */
+        function buildPdfWithinSizeLimit(limitBytes) {
+          let stepIndex = 0;
+          let step = PDF_COMPRESSION_STEPS[stepIndex];
+          let blob = buildPdfBlob(step.maxDimension, step.jpegQuality);
+
+          // Último degrau que ainda ficou grande demais (limite da subida).
+          let smallestTooBigIndex = -1;
+          while (blob.size > limitBytes && stepIndex < PDF_COMPRESSION_STEPS.length - 1) {
+            smallestTooBigIndex = stepIndex;
+            const scale = Math.sqrt(limitBytes / blob.size) * 0.92;
+            const targetDimension = step.maxDimension * scale;
+            // Pula direto para o primeiro degrau abaixo do tamanho estimado,
+            // garantindo avançar pelo menos um degrau por tentativa.
+            let nextIndex = stepIndex + 1;
+            while (nextIndex < PDF_COMPRESSION_STEPS.length - 1 &&
+                   PDF_COMPRESSION_STEPS[nextIndex].maxDimension > targetDimension) {
+              nextIndex++;
+            }
+            stepIndex = nextIndex;
+            step = PDF_COMPRESSION_STEPS[stepIndex];
+            blob = buildPdfBlob(step.maxDimension, step.jpegQuality);
+          }
+
+          // Refinamento: a estimativa é conservadora e pode descer demais.
+          // Se coube usando menos de 60% do limite, tenta degraus acima
+          // (mais nitidez) enquanto continuar cabendo.
+          while (blob.size <= limitBytes &&
+                 blob.size < limitBytes * 0.6 &&
+                 stepIndex > smallestTooBigIndex + 1) {
+            const betterStep = PDF_COMPRESSION_STEPS[stepIndex - 1];
+            const candidate = buildPdfBlob(betterStep.maxDimension, betterStep.jpegQuality);
+            if (candidate.size > limitBytes) break;
+            stepIndex--;
+            blob = candidate;
+          }
+          return { blob: blob, fitted: blob.size <= limitBytes };
+        }
+
+        /**
+         * Nome amigável da qualidade escolhida, para o histórico.
+         * @param {string} qualityId - Valor do seletor de qualidade.
+         * @returns {string} Rótulo exibido.
+         */
+        function pdfQualityLabel(qualityId) {
+          if (qualityId === "comprimido") return "Comprimido até 1 MB";
+          if (qualityId === "media") return "Qualidade média";
+          return "Qualidade alta";
+        }
+
+        /**
+         * Gera o PDF com as opções atuais da tela (nome, folha, margem e
+         * qualidade), salva o arquivo no histórico do app e mostra o
+         * tamanho final. É o caminho único de Baixar, Compartilhar e
+         * WhatsApp: o que foi gerado é exatamente o que fica salvo.
+         * @returns {GeneratedPdf} O registro salvo no histórico.
+         */
+        function generatePdfRecord() {
+          const qualityId = elementById("pdfQuality").value;
+          let blob;
+          let withinSizeLimit = null;
+
+          if (qualityId === "comprimido") {
+            const compression = buildPdfWithinSizeLimit(CONFIG.pdfMaxCompressedSizeBytes);
+            blob = compression.blob;
+            withinSizeLimit = compression.fitted;
+          } else if (qualityId === "media") {
+            blob = buildPdfBlob(CONFIG.pdfMediumQualityMaxDimension, CONFIG.pdfMediumJpegQuality);
+          } else {
+            blob = buildPdfBlob(CONFIG.pdfHighQualityMaxDimension, CONFIG.pdfHighJpegQuality);
+          }
+
+          const record = {
+            id: nextPdfId++,
+            fileName: getSanitizedFileBaseName() + ".pdf",
+            blob: blob,
+            sizeBytes: blob.size,
+            pageCount: pages.length,
+            qualityLabel: pdfQualityLabel(qualityId),
+            createdAt: new Date(),
+            withinSizeLimit: withinSizeLimit
+          };
+
+          // Salva automaticamente no histórico (mais recente primeiro) e
+          // respeita o teto de itens para não estourar a memória.
+          generatedPdfs.unshift(record);
+          if (generatedPdfs.length > CONFIG.maxGeneratedPdfHistoryItems) {
+            generatedPdfs.length = CONFIG.maxGeneratedPdfHistoryItems;
+          }
+          renderGeneratedPdfHistory();
+          showPdfGenerationResult(record);
+          return record;
+        }
+
+        /**
+         * Mostra, logo abaixo dos botões, o resultado da última geração:
+         * nome, tamanho final e páginas — e, na opção comprimida, se o
+         * arquivo coube no limite de 1 MB.
+         * @param {GeneratedPdf} record - PDF recém-gerado.
+         */
+        function showPdfGenerationResult(record) {
+          const result = elementById("pdfResult");
+          let text = "PDF gerado e salvo no histórico: " + record.fileName +
+            " • " + formatFileSize(record.sizeBytes) +
+            " • " + record.pageCount + (record.pageCount === 1 ? " página" : " páginas");
+          if (record.withinSizeLimit === true) {
+            text += " • dentro do limite de 1 MB";
+          } else if (record.withinSizeLimit === false) {
+            text += " • não coube em 1 MB mesmo na menor qualidade — " +
+              "tente gerar em duas partes, com menos páginas de cada vez";
+          }
+          result.textContent = text;
+          result.classList.toggle("warning", record.withinSizeLimit === false);
+          result.hidden = false;
+        }
+
+        /**
+         * Baixa um PDF do histórico com o nome que ele tinha ao ser gerado.
+         * @param {GeneratedPdf} record - PDF a baixar.
+         */
+        function downloadGeneratedPdf(record) {
+          downloadBlob(record.blob, record.fileName);
+        }
+
+        /**
+         * Compartilha um PDF do histórico pelo aparelho — é assim que ele
+         * vai anexado ao WhatsApp: a lista de compartilhamento do sistema
+         * aparece e a pessoa escolhe o WhatsApp (nenhum site consegue
+         * anexar arquivo direto numa conversa sem esse passo).
+         * Onde o aparelho não suporta compartilhar arquivos, o plano B é
+         * baixar o PDF e abrir o WhatsApp com uma mensagem pronta, para
+         * anexar o arquivo baixado na conversa.
+         * @param {GeneratedPdf} record - PDF a enviar.
+         * @param {boolean} viaWhatsApp - true quando veio do botão WhatsApp.
+         */
+        async function shareGeneratedPdf(record, viaWhatsApp) {
+          const file = new File([record.blob], record.fileName, { type: "application/pdf" });
+          const canShareFile = navigator.canShare && navigator.canShare({ files: [file] });
+
+          if (canShareFile) {
+            try {
+              await navigator.share({
+                files: [file],
+                title: record.fileName.replace(/\.pdf$/, "")
+              });
+              showToast(viaWhatsApp
+                ? "Compartilhamento concluído — o PDF vai anexado"
+                : "PDF compartilhado");
+            } catch (e) {
+              // Cancelar a lista de compartilhamento não é erro: o PDF
+              // continua salvo no histórico para tentar de novo depois.
+              if (e && e.name === "AbortError") {
+                showToast("Envio cancelado — o PDF ficou salvo no histórico");
+              } else {
+                showToast("Não foi possível compartilhar agora — o PDF ficou no histórico");
+              }
+            }
+            return;
+          }
+
+          // Plano B sem compartilhamento de arquivos.
+          downloadGeneratedPdf(record);
+          if (viaWhatsApp) {
+            const message = encodeURIComponent(
+              "Segue o documento " + record.fileName +
+              " (" + formatFileSize(record.sizeBytes) + "). " +
+              "Vou anexar o PDF baixado nesta conversa.");
+            window.open("https://api.whatsapp.com/send?text=" + message, "_blank", "noopener");
+            showToast("PDF baixado — anexe o arquivo na conversa do WhatsApp");
+          } else {
+            showToast("Compartilhamento não disponível aqui — PDF baixado e salvo no histórico");
+          }
+        }
+
+        /**
+         * Cria um botão de ação de um item do histórico.
+         * @param {string} label - Texto do botão.
+         * @param {string} ariaLabel - Descrição para leitores de tela.
+         * @param {string} extraClass - Classe extra de estilo (ou "").
+         * @param {Function} onClick - O que fazer ao tocar.
+         * @returns {HTMLButtonElement} O botão pronto.
+         */
+        function createHistoryActionButton(label, ariaLabel, extraClass, onClick) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "history-btn" + (extraClass ? " " + extraClass : "");
+          button.textContent = label;
+          button.setAttribute("aria-label", ariaLabel);
+          button.addEventListener("click", onClick);
+          return button;
+        }
+
+        /**
+         * Redesenha o histórico de PDFs gerados a partir de `generatedPdfs`.
+         * Nome e dados entram via textContent (nunca innerHTML), porque o
+         * nome do arquivo é texto digitado pela pessoa.
+         */
+        function renderGeneratedPdfHistory() {
+          const list = elementById("historyList");
+          const total = generatedPdfs.length;
+          elementById("historyEmpty").style.display = total ? "none" : "";
+          elementById("historyCount").textContent =
+            total === 0 ? "nenhum PDF" : total === 1 ? "1 PDF" : total + " PDFs";
+          list.innerHTML = "";
+
+          generatedPdfs.forEach(function (record) {
+            const item = document.createElement("article");
+            item.className = "history-item";
+
+            const info = document.createElement("div");
+            info.className = "history-info";
+            const name = document.createElement("p");
+            name.className = "history-name";
+            name.textContent = record.fileName;
+            const meta = document.createElement("p");
+            meta.className = "history-meta";
+            const when = record.createdAt.toLocaleString("pt-BR", {
+              day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"
+            });
+            meta.textContent =
+              formatFileSize(record.sizeBytes) +
+              " • " + record.pageCount + (record.pageCount === 1 ? " página" : " páginas") +
+              " • " + record.qualityLabel +
+              (record.withinSizeLimit === true ? " • dentro de 1 MB" : "") +
+              " • gerado em " + when;
+            info.appendChild(name);
+            info.appendChild(meta);
+
+            const actions = document.createElement("div");
+            actions.className = "history-actions";
+            actions.appendChild(createHistoryActionButton(
+              "Baixar", "Baixar " + record.fileName, "",
+              function () { downloadGeneratedPdf(record); }));
+            actions.appendChild(createHistoryActionButton(
+              "WhatsApp", "Enviar " + record.fileName + " pelo WhatsApp", "whatsapp",
+              function () { shareGeneratedPdf(record, true); }));
+            if (navigator.share) {
+              actions.appendChild(createHistoryActionButton(
+                "Compartilhar", "Compartilhar " + record.fileName, "",
+                function () { shareGeneratedPdf(record, false); }));
+            }
+            actions.appendChild(createHistoryActionButton(
+              "Excluir", "Excluir " + record.fileName + " do histórico", "danger",
+              function () {
+                generatedPdfs = generatedPdfs.filter(function (item) {
+                  return item.id !== record.id;
+                });
+                renderGeneratedPdfHistory();
+                showToast("PDF removido do histórico");
+              }));
+
+            item.appendChild(info);
+            item.appendChild(actions);
+            list.appendChild(item);
+          });
+        }
+
+        /* ----- Eventos: gerar, baixar, compartilhar e WhatsApp ----- */
+        // Trava contra toque duplo enquanto um PDF está sendo gerado.
+        let generating = false;
+
+        elementById("btnPdf").addEventListener("click", function () {
+          if (!pages.length || generating) return;
+          generating = true;
+          const btn = this;
+          btn.disabled = true;
+          btn.lastChild.textContent = " Gerando…";
+          // setTimeout curto só para o botão mostrar "Gerando…" antes do
+          // trabalho pesado travar a tela por um instante.
+          setTimeout(function () {
+            try {
+              const record = generatePdfRecord();
+              downloadGeneratedPdf(record);
+              showToast(record.withinSizeLimit === false
+                ? "PDF gerado com " + formatFileSize(record.sizeBytes) +
+                  " — não coube em 1 MB; veja o aviso no painel"
+                : "PDF gerado e salvo no histórico • " + formatFileSize(record.sizeBytes));
+            } catch (e) {
+              showStatus("Algo deu errado ao gerar o PDF. Tente reduzir a qualidade ou remover alguma página.");
+            } finally {
+              generating = false;
+              btn.disabled = pages.length === 0;
+              btn.lastChild.textContent = " Baixar PDF";
+            }
+          }, 30);
+        });
+
+        // O botão Compartilhar só aparece onde a Web Share API existe
+        // (principalmente celulares). O do WhatsApp aparece sempre, porque
+        // tem plano B (baixar + abrir o WhatsApp). Nos dois, a geração é
+        // síncrona de propósito: compartilhar precisa acontecer colado no
+        // toque da pessoa, senão alguns navegadores bloqueiam.
+        if (navigator.share) elementById("btnShare").classList.add("show");
+
+        elementById("btnShare").addEventListener("click", async function () {
+          if (!pages.length || generating) return;
+          generating = true;
+          this.disabled = true;
+          let record = null;
+          try {
+            record = generatePdfRecord();
+          } catch (e) {
+            showStatus("Algo deu errado ao gerar o PDF. Tente reduzir a qualidade ou remover alguma página.");
+          } finally {
+            generating = false;
+            this.disabled = pages.length === 0;
+          }
+          if (record) await shareGeneratedPdf(record, false);
+        });
+
+        elementById("btnWhatsApp").addEventListener("click", async function () {
+          if (!pages.length || generating) return;
+          generating = true;
+          this.disabled = true;
+          let record = null;
+          try {
+            record = generatePdfRecord();
+          } catch (e) {
+            showStatus("Algo deu errado ao gerar o PDF. Tente reduzir a qualidade ou remover alguma página.");
+          } finally {
+            generating = false;
+            this.disabled = pages.length === 0;
+          }
+          if (record) await shareGeneratedPdf(record, true);
+        });
+
+        /* ==================================================================
+         * 10. Inicialização
+         * ================================================================== */
+        /**
+         * Nome padrão do PDF com a data de hoje, ex.: "documento-2026-12-17".
+         * @param {Date} date - Data a formatar.
+         * @returns {string} Nome base sugerido (sem extensão).
+         */
+        function defaultPdfFileName(date) {
+          let padTwoDigits = function (n) { return (n < 10 ? "0" : "") + n; };
+          return "documento-" + date.getFullYear() +
+            "-" + padTwoDigits(date.getMonth() + 1) +
+            "-" + padTwoDigits(date.getDate());
+        }
+
+        /**
+         * Ponto de partida: sugere o nome do arquivo e desenha a tela
+         * inicial (estado vazio). Os eventos já foram ligados nas seções
+         * anteriores; a partir daqui o programa é dirigido pelo usuário.
+         */
+        function initializeApplication() {
+          elementById("pdfName").value = defaultPdfFileName(new Date());
+          renderInterface();
+          renderGeneratedPdfHistory();
+        }
+
+        initializeApplication();
+      })();
+    </script>
+  </body>
+</html>
