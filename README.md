@@ -1,6 +1,6 @@
 # Scanner de Documentos
 
-[![Testes](https://github.com/brunolessaolimpio/meu-primeiro-projeto/actions/workflows/testes.yml/badge.svg)](https://github.com/brunolessaolimpio/meu-primeiro-projeto/actions/workflows/testes.yml)
+[![Testes](https://github.com/brunolessaolimpio/meu-primeiro-projeto/actions/workflows/testes1.yml/badge.svg)](https://github.com/brunolessaolimpio/meu-primeiro-projeto/actions/workflows/testes1.yml)
 
 Um scanner de documentos simples e rápido que roda direto no navegador do
 celular: fotografe o documento com a câmera, ajuste as páginas e gere um
@@ -74,7 +74,7 @@ Depois abra `http://localhost:8000` no navegador.
 ├── tests/
 │   └── scanner.test.mjs        # testes automatizados (Node, sem dependências)
 ├── .github/workflows/
-│   └── testes.yml              # GitHub Actions: roda os testes a cada push
+│   └── testes1.yml             # GitHub Actions: roda os testes a cada push
 └── README.md                   # este arquivo
 ```
 
