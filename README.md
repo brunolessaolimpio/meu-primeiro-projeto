@@ -1,5 +1,7 @@
 # Scanner de Documentos
 
+[![Testes](https://github.com/brunolessaolimpio/meu-primeiro-projeto/actions/workflows/testes.yml/badge.svg)](https://github.com/brunolessaolimpio/meu-primeiro-projeto/actions/workflows/testes.yml)
+
 Um scanner de documentos simples e rápido que roda direto no navegador do
 celular: fotografe o documento com a câmera, ajuste as páginas e gere um
 único PDF — sem instalar nada e sem enviar suas imagens para nenhum servidor.
@@ -68,9 +70,26 @@ Depois abra `http://localhost:8000` no navegador.
 
 ```
 .
-├── index.html   # aplicação completa (interface, estilos e lógica)
-└── README.md    # este arquivo
+├── index.html                  # aplicação completa (interface, estilos e lógica)
+├── tests/
+│   └── scanner.test.mjs        # testes automatizados (Node, sem dependências)
+├── .github/workflows/
+│   └── testes.yml              # GitHub Actions: roda os testes a cada push
+└── README.md                   # este arquivo
 ```
+
+## Testes
+
+Os testes automatizados conferem a estrutura da página, a sintaxe do
+JavaScript, a ligação entre HTML e JavaScript e a presença das
+funcionalidades principais. Para rodar localmente (requer Node.js 20+):
+
+```bash
+node --test
+```
+
+No GitHub, o workflow **Testes** roda automaticamente a cada push na
+branch `main` e a cada pull request.
 
 A aplicação é um único arquivo autocontido de propósito: fácil de abrir,
 compartilhar e hospedar em qualquer lugar (GitHub Pages, por exemplo).
