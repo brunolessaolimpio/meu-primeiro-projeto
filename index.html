@@ -157,6 +157,29 @@
       }
       .status.show { display: block; }
 
+      /* Painel exibido quando a câmera embutida é bloqueada sem nem pedir
+         permissão (acontece dentro de alguns aplicativos/navegadores).
+         Em vez de só avisar o erro, ele oferece o caminho que funciona:
+         fotografar várias páginas seguidas com a câmera do aparelho. */
+      .camera-fallback, .next-page-bar {
+        display: none;
+        margin: 14px 0 0; padding: 16px;
+        border-radius: 16px; line-height: 1.5;
+        background: var(--surface); border: 1.5px solid var(--amber);
+        box-shadow: var(--shadow);
+      }
+      .camera-fallback.show, .next-page-bar.show { display: block; }
+      .camera-fallback p, .next-page-bar p { margin: 0; font-size: 0.96rem; }
+      .camera-fallback .fallback-hint { color: var(--muted); font-size: 0.87rem; margin-top: 10px; }
+      .fallback-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+      .fallback-btn {
+        min-height: 52px; padding: 0 18px; border-radius: 14px;
+        border: 1.5px solid var(--line); background: var(--surface-2);
+        font-weight: 700; font-size: 0.96rem;
+      }
+      .fallback-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+      .fallback-btn:active { transform: scale(0.99); }
+
       /* ----- 2. Câmera: vídeo, guia de enquadramento e contorno ao vivo ----- */
       .camera {
         display: none;
@@ -454,7 +477,7 @@
           </button>
           <label class="big-btn" id="labelPhoto" for="inputPhoto">
             <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h3M4 4v3M20 4h-3M20 4v3M4 20h3M4 20v-3M20 20h-3M20 20v-3"/><path d="M7 12h10"/></svg>
-            <span><span class="t">Fotografar</span><br /><span class="s">Usa a câmera do aparelho</span></span>
+            <span><span class="t">Fotografar</span><br /><span class="s">Câmera do aparelho, várias páginas seguidas</span></span>
           </label>
           <label class="big-btn" for="inputGallery">
             <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m5 17 5-4 3 3 3-2 3 3"/></svg>
@@ -468,6 +491,28 @@
           <span>As imagens são processadas no seu aparelho e não são enviadas para nenhum servidor.</span>
         </p>
         <div class="status" id="status" role="alert"></div>
+
+        <!-- Preenchido pelo JavaScript quando a câmera embutida é negada.
+             Os botões são o conserto prático: a câmera do aparelho não
+             depende da permissão que foi bloqueada aqui dentro. -->
+        <div class="camera-fallback" id="cameraFallback" aria-live="polite">
+          <p id="cameraFallbackText"></p>
+          <div class="fallback-actions">
+            <button class="fallback-btn primary" id="btnFallbackPhoto" type="button">Fotografar com a câmera do aparelho</button>
+            <button class="fallback-btn" id="btnRetryCamera" type="button">Tentar a câmera aqui de novo</button>
+          </div>
+          <p class="fallback-hint">Fotografando pelo aparelho, você escaneia várias páginas seguidas do mesmo jeito: a cada foto, aparece o botão para fotografar a próxima. Se quiser liberar a câmera aqui dentro, procure a permissão de câmera nas configurações do navegador ou do aplicativo onde esta página está aberta.</p>
+        </div>
+
+        <!-- Barra do modo "várias páginas" pela câmera do aparelho:
+             aparece depois de cada foto tirada pelo botão Fotografar. -->
+        <div class="next-page-bar" id="nextPageBar" aria-live="polite">
+          <p id="nextPageText"></p>
+          <div class="fallback-actions">
+            <button class="fallback-btn primary" id="btnNextPhoto" type="button">Fotografar próxima página</button>
+            <button class="fallback-btn" id="btnFinishPhotos" type="button">Concluir</button>
+          </div>
+        </div>
       </section>
 
       <!-- Região 2: câmera embutida. O <video> mostra a prévia; o SVG por
@@ -1857,13 +1902,19 @@
          * Processa os arquivos escolhidos, um a um (sequencial de propósito:
          * detectar bordas é pesado e o celular agradece não fazer tudo ao mesmo tempo).
          * @param {FileList} fileList - Arquivos vindos do input.
+         * @param {{fromNativeCamera: boolean}} [opts] - True quando a foto veio
+         *   do botão Fotografar (câmera do aparelho): nesse caso, em vez de
+         *   rolar até o editor, mostramos a barra "fotografar próxima página",
+         *   que é o modo de escanear várias páginas sem a câmera embutida.
          */
-        async function handleSelectedFiles(fileList) {
+        async function handleSelectedFiles(fileList, opts) {
+          opts = opts || {};
           let files = Array.prototype.slice.call(fileList || []).filter(function (f) {
             return !f.type || f.type.indexOf("image/") === 0;
           });
           if (!files.length) return;
           showStatus("");
+          hideCameraFallback();
           let added = 0, detected = 0;
           for (let i = 0; i < files.length; i++) {
             try {
@@ -1880,7 +1931,13 @@
               showToast(added + " páginas adicionadas" +
                 (detected ? " (" + detected + " com bordas detectadas)" : ""));
             }
-            scrollToEditor();
+            if (opts.fromNativeCamera) {
+              // Modo várias páginas pela câmera do aparelho: fica no topo,
+              // com o botão da próxima foto à mão, sem rolar para o editor.
+              showNextPageBar();
+            } else {
+              scrollToEditor();
+            }
           } else {
             showStatus("Não consegui ler essa imagem. Tente outra foto, em JPG ou PNG.");
           }
@@ -2002,42 +2059,98 @@
         /* ==================================================================
          * 7. Câmera embutida e detecção de bordas ao vivo
          * ================================================================== */
+        /* Evita dois pedidos de câmera ao mesmo tempo (toque duplo no botão
+           fazia um pedido derrubar o outro em alguns aparelhos). */
+        let cameraStarting = false;
+
+        /**
+         * Consulta o estado da permissão de câmera, quando o navegador
+         * expõe essa informação (Permissions API).
+         * Serve para explicar o erro certo: "denied" = a permissão já está
+         * bloqueada e o aparelho nem pergunta de novo; "prompt"/"granted"
+         * com erro de permissão = quem bloqueou foi o ambiente onde a
+         * página está aberta (ex.: dentro de um aplicativo), sem mostrar
+         * pedido nenhum — foi exatamente o sintoma relatado pelo usuário.
+         * @returns {Promise<?string>} "granted", "denied", "prompt" ou null
+         *   quando o navegador não sabe responder.
+         */
+        async function getCameraPermissionState() {
+          try {
+            if (!navigator.permissions || !navigator.permissions.query) return null;
+            let result = await navigator.permissions.query({ name: "camera" });
+            return result && result.state ? result.state : null;
+          } catch (e) {
+            return null; // alguns navegadores não conhecem a permissão "camera"
+          }
+        }
+
         /**
          * Abre a câmera embutida (getUserMedia) e começa a detecção ao vivo.
-         * Se algo impedir (permissão negada, sem câmera, câmera ocupada), explica
-         * o motivo e destaca o botão Fotografar como caminho alternativo.
+         *
+         * Importante: quem decide mostrar o pedido de permissão é o
+         * navegador/aplicativo, não esta página. Se a página estiver aberta
+         * dentro de um ambiente que não delega a câmera (ou se a permissão
+         * já tiver sido bloqueada antes), o getUserMedia falha na hora com
+         * NotAllowedError, sem pedido nenhum aparecer. Nesse caso não há
+         * código que force o pedido — o conserto é oferecer o caminho que
+         * não depende dessa permissão: fotografar várias páginas seguidas
+         * com a câmera do aparelho (botão Fotografar + barra de próxima
+         * página). É isso que handleCameraUnavailable apresenta.
          */
         async function startCamera() {
+          if (cameraStarting) return;
           showStatus("");
-          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            handleCameraUnavailable("Este navegador não liberou a câmera aqui dentro. Use o botão Fotografar, que abre a câmera do aparelho.");
+          hideCameraFallback();
+          if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            handleCameraUnavailable("Este ambiente não liberou a câmera aqui dentro da página, então nem o pedido de permissão aparece. Sem problema: fotografe com a câmera do aparelho — dá para escanear várias páginas seguidas do mesmo jeito.");
             return;
           }
+          cameraStarting = true;
+          let btn = elementById("btnCamera");
+          btn.disabled = true;
           stopCamera();
           try {
-            // "ideal" = preferência, não exigência: se o aparelho não
-            // tiver essa resolução/câmera, o navegador entrega o mais
-            // próximo em vez de falhar.
-            stream = await navigator.mediaDevices.getUserMedia({
-              video: {
-                facingMode: { ideal: facing },
-                width: { ideal: 1920 },
-                height: { ideal: 1920 }
-              },
-              audio: false
-            });
+            try {
+              // "ideal" = preferência, não exigência: se o aparelho não
+              // tiver essa resolução/câmera, o navegador entrega o mais
+              // próximo em vez de falhar.
+              stream = await navigator.mediaDevices.getUserMedia({
+                video: {
+                  facingMode: { ideal: facing },
+                  width: { ideal: 1920 },
+                  height: { ideal: 1920 }
+                },
+                audio: false
+              });
+            } catch (firstErr) {
+              // Se o pedido detalhado falhar por incompatibilidade de
+              // resolução/câmera, tenta o pedido mais simples possível
+              // antes de desistir. Erro de permissão não se repete: repetir
+              // não faz o pedido aparecer e só atrasa o plano B.
+              if (firstErr && (firstErr.name === "NotAllowedError" || firstErr.name === "SecurityError")) throw firstErr;
+              stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+            }
           } catch (err) {
-            let msg = "Não consegui abrir a câmera.";
+            let msg = "Não consegui abrir a câmera aqui dentro.";
             if (err && (err.name === "NotAllowedError" || err.name === "SecurityError")) {
-              msg = "A permissão da câmera foi negada ou está bloqueada aqui. Use o botão Fotografar, que abre a câmera do aparelho, ou libere a câmera nas permissões do navegador.";
-            } else if (err && err.name === "NotFoundError") {
-              msg = "Nenhuma câmera foi encontrada neste aparelho. Você pode escolher uma foto da galeria.";
+              let permissionState = await getCameraPermissionState();
+              msg = permissionState === "denied"
+                ? "A permissão da câmera já está bloqueada para esta página — por isso o aparelho nem pergunta de novo. Você pode liberar nas configurações do navegador/aplicativo, ou fotografar com a câmera do aparelho, escaneando várias páginas seguidas."
+                : "O navegador ou aplicativo onde esta página está aberta bloqueou a câmera aqui dentro sem mostrar o pedido de permissão — não é algo que você tenha negado. Fotografe com a câmera do aparelho: dá para escanear várias páginas seguidas do mesmo jeito.";
+            } else if (err && (err.name === "NotFoundError" || err.name === "OverconstrainedError")) {
+              msg = "Nenhuma câmera foi encontrada aqui dentro da página. Você pode fotografar com a câmera do aparelho ou escolher uma foto da galeria.";
             } else if (err && err.name === "NotReadableError") {
-              msg = "A câmera está em uso por outro aplicativo. Feche-o e tente de novo, ou use o botão Fotografar.";
+              msg = "A câmera está em uso por outro aplicativo. Feche-o e tente de novo, ou fotografe com a câmera do aparelho.";
+            } else if (err && err.name === "AbortError") {
+              msg = "A abertura da câmera foi interrompida. Tente de novo, ou fotografe com a câmera do aparelho.";
             }
             handleCameraUnavailable(msg);
             return;
+          } finally {
+            cameraStarting = false;
+            btn.disabled = false;
           }
+          hideNextPageBar();
           let video = elementById("video");
           video.srcObject = stream;
           elementById("camera").classList.add("open");
@@ -2047,15 +2160,41 @@
           elementById("camera").scrollIntoView({ behavior: "smooth", block: "start" });
         }
         /**
-         * Mostra o erro da câmera e chama atenção para o plano B.
+         * Mostra o painel de plano B quando a câmera embutida não abre:
+         * explicação do motivo + botão para fotografar várias páginas
+         * seguidas com a câmera do aparelho + botão para tentar de novo.
          * @param {string} msg - Explicação amigável do que aconteceu.
          */
         function handleCameraUnavailable(msg) {
-          showStatus(msg);
+          showStatus("");
+          elementById("cameraFallbackText").textContent = msg;
+          let panel = elementById("cameraFallback");
+          panel.classList.add("show");
           let label = elementById("labelPhoto");
           label.classList.add("pulse");
           setTimeout(function () { label.classList.remove("pulse"); }, CONFIG.cameraFallbackHighlightMs);
-          label.scrollIntoView({ behavior: "smooth", block: "center" });
+          panel.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+        /** Esconde o painel de plano B da câmera. */
+        function hideCameraFallback() {
+          elementById("cameraFallback").classList.remove("show");
+        }
+        /**
+         * Mostra a barra "fotografar próxima página" (modo várias páginas
+         * pela câmera do aparelho) com a contagem atual de páginas.
+         */
+        function showNextPageBar() {
+          let n = pages.length;
+          elementById("nextPageText").textContent =
+            "Você já tem " + n + (n === 1 ? " página" : " páginas") +
+            ". Fotografe a próxima ou toque em Concluir para revisar e gerar o PDF.";
+          let bar = elementById("nextPageBar");
+          bar.classList.add("show");
+          bar.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+        /** Esconde a barra de próxima página. */
+        function hideNextPageBar() {
+          elementById("nextPageBar").classList.remove("show");
         }
         /**
          * Fecha a câmera e libera o aparelho (para todas as trilhas).
@@ -2177,6 +2316,22 @@
 
         /* ----- Eventos: câmera e captura ----- */
         elementById("btnCamera").addEventListener("click", startCamera);
+        // Plano B da câmera embutida: o toque do usuário neste botão é o
+        // gesto que abre a câmera do aparelho (input com capture). Depois
+        // da foto, a barra de próxima página mantém o fluxo de várias
+        // páginas — o mesmo que a câmera embutida faria.
+        elementById("btnFallbackPhoto").addEventListener("click", function () {
+          hideCameraFallback();
+          elementById("inputPhoto").click();
+        });
+        elementById("btnRetryCamera").addEventListener("click", startCamera);
+        elementById("btnNextPhoto").addEventListener("click", function () {
+          elementById("inputPhoto").click();
+        });
+        elementById("btnFinishPhotos").addEventListener("click", function () {
+          hideNextPageBar();
+          scrollToEditor();
+        });
         elementById("btnCloseCam").addEventListener("click", stopCamera);
         elementById("btnDoneCam").addEventListener("click", function () {
           stopCamera();
@@ -2217,7 +2372,7 @@
         /* ----- Eventos: fotografar / escolher da galeria ----- */
         // Limpar o value permite escolher o mesmo arquivo de novo depois.
         elementById("inputPhoto").addEventListener("change", function (e) {
-          handleSelectedFiles(e.target.files);
+          handleSelectedFiles(e.target.files, { fromNativeCamera: true });
           e.target.value = "";
         });
         elementById("inputGallery").addEventListener("change", function (e) {
@@ -2293,6 +2448,7 @@
           this.textContent = "Limpar";
           pages = []; selectedId = null;
           exitEdgeEditing();
+          hideNextPageBar();
           renderInterface();
           showToast("Todas as páginas foram removidas");
         });

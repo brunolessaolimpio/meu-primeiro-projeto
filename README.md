@@ -23,8 +23,10 @@ celular: fotografe o documento com a câmera, ajuste as páginas e gere um
 - **Filtros de imagem**: Documento, Preto e branco, Cinza, Cor viva e
   Original
 - **Girar e recortar** cada página individualmente
-- **Alternativas de entrada**: fotografar pela câmera do aparelho ou
-  escolher fotos da galeria
+- **Alternativas de entrada**: fotografar pela câmera do aparelho (com
+  captura de várias páginas seguidas) ou escolher fotos da galeria —
+  útil quando o ambiente onde a página está aberta não libera a câmera
+  embutida; nesse caso o scanner explica o motivo e oferece esse caminho
 - **PDF configurável**: nome do arquivo, tamanho (A4, Carta ou original),
   margem e qualidade (alta ou arquivo menor)
 - **Compressão até 1 MB**: opção que reduz resolução e qualidade das
