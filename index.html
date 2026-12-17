@@ -8,6 +8,9 @@
   detecção automática só sugere o ponto de partida, e pode virar o modo
   padrão num toque), corrige a perspectiva e gera um único
   PDF com todas as páginas — tudo processado no próprio aparelho, sem enviar
+  (visual e navegação inspirados nos scanners móveis mais usados, como o
+  TapScanner: tema escuro azul, abas inferiores com botão central de
+  escanear, câmera e recorte em tela cheia; identidade e textos próprios)
   nenhuma imagem para servidor algum. O PDF pode ser nomeado antes de gerar,
   comprimido para no máximo 1 MB, enviado pelo WhatsApp e fica salvo num
   histórico dentro do próprio app para baixar ou compartilhar depois.
@@ -46,533 +49,763 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="color-scheme" content="light dark" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0b0e14" />
     <meta name="description" content="Digitalize documentos com a câmera do celular, posicione as bordas manualmente arrastando os cantos e gere o PDF no próprio aparelho." />
     <link rel="icon" href="data:," />
     <title>Scanner de Documentos</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700;900&display=swap" rel="stylesheet" />
     <style>
       /*
-       * Design tokens: todas as cores e medidas repetidas vivem nestas
-       * variáveis. Trocar o visual do app = trocar valores aqui, sem caçar
-       * códigos de cor espalhados pelas regras abaixo.
+       * Visual inspirado nos scanners móveis mais usados (como o
+       * TapScanner): tema escuro, azul como cor de ação, telas separadas
+       * por uma barra de navegação inferior com botão central de escanear,
+       * câmera e recorte de bordas em tela cheia. Identidade, textos e
+       * ícones são próprios deste aplicativo.
        */
       :root {
-        color-scheme: light dark;
-        --bg: #e9edec;
-        --surface: #ffffff;
-        --surface-2: #f2f5f4;
-        --ink: #15211d;
-        --muted: #5b6a64;
-        --line: #d5ddda;
-        --accent: #0b6e4f;
+        color-scheme: dark;
+        --bg: #0b0e14;
+        --bg-outer: #05070b;
+        --surface: #161b26;
+        --surface-2: #1e2534;
+        --surface-3: #262f42;
+        --ink: #f2f5fa;
+        --muted: #9aa7ba;
+        --line: #2a3347;
+        --accent: #2b8cff;
+        --accent-dark: #1473e6;
         --accent-ink: #ffffff;
-        --accent-soft: #e0efe8;
-        --amber: #e39a26;
-        --danger: #b3382e;
-        --danger-soft: #f9e7e4;
-        --shadow: 0 10px 30px rgba(18, 38, 31, 0.10);
+        --accent-soft: rgba(43, 140, 255, 0.16);
+        --amber: #ffb020;
+        --danger: #ff7a6e;
+        --danger-soft: rgba(255, 92, 78, 0.14);
+        --whatsapp: #1faa55;
+        --shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
         --radius: 18px;
-      }
-      /* Tema escuro: só os tokens mudam; o restante do CSS é o mesmo. */
-      @media (prefers-color-scheme: dark) {
-        :root {
-          --bg: #0e1312;
-          --surface: #18201e;
-          --surface-2: #1f2926;
-          --ink: #edf3f0;
-          --muted: #9db0a8;
-          --line: #2b3834;
-          --accent: #2fbd8a;
-          --accent-ink: #06231a;
-          --accent-soft: #17382c;
-          --amber: #f0ad3c;
-          --danger: #ff8a7d;
-          --danger-soft: #3a211d;
-          --shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
-        }
+        --app-width: 680px;
+        --nav-height: 74px;
       }
       * { box-sizing: border-box; }
       html { -webkit-text-size-adjust: 100%; }
       body {
-        margin: 0;
-        background: var(--bg);
-        color: var(--ink);
-        font-family: "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
-        padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+        margin: 0; background: var(--bg-outer); color: var(--ink);
+        font-family: "Roboto", system-ui, -apple-system, "Segoe UI", sans-serif;
       }
+      body.edge-editing { overflow: hidden; }
       button, select, input { font: inherit; color: inherit; }
       button { cursor: pointer; }
-      button:disabled { cursor: not-allowed; opacity: 0.45; }
-      :focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+      button:disabled { cursor: not-allowed; opacity: 0.42; }
+      :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+      .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-      .wrap { max-width: 1020px; margin: 0 auto; padding: 22px 16px 48px; }
+      /* Coluna do aplicativo: no celular ocupa a tela; no computador fica
+         centrada como um aparelho, igual ao app de referência. */
+      .app {
+        max-width: var(--app-width); margin: 0 auto; min-height: 100dvh;
+        background: var(--bg); position: relative;
+        border-left: 1px solid var(--line); border-right: 1px solid var(--line);
+      }
 
-      /* ----- 1. Introdução e botões de captura (câmera / foto / galeria) ----- */
-      .intro h1 {
-        margin: 0 0 6px;
-        font-size: clamp(1.65rem, 5.5vw, 2.4rem);
-        line-height: 1.08;
-        letter-spacing: -0.02em;
-        font-weight: 800;
-      }
-      .intro p { margin: 0; color: var(--muted); font-size: 1rem; line-height: 1.45; max-width: 34rem; }
-
-      .capture-actions {
-        display: grid;
-        grid-template-columns: 1fr;
-        gap: 10px;
-        margin: 20px 0 8px;
-      }
-      @media (min-width: 640px) {
-        .capture-actions { grid-template-columns: 1.5fr 1fr 1fr; }
-      }
-      .big-btn {
+      /* ----- Barra superior ----- */
+      .appbar {
+        position: sticky; top: 0; z-index: 40;
         display: flex; align-items: center; gap: 12px;
-        min-height: 64px; padding: 12px 16px;
-        border-radius: var(--radius);
-        border: 1px solid var(--line);
-        background: var(--surface);
-        text-align: left;
-        box-shadow: var(--shadow);
-        transition: transform 0.12s ease, border-color 0.12s ease;
+        padding: 12px 16px;
+        background: rgba(11, 14, 20, 0.92); backdrop-filter: blur(12px);
+        border-bottom: 1px solid var(--line);
       }
-      .big-btn:active { transform: scale(0.985); }
-      .big-btn svg { flex: 0 0 auto; }
-      .big-btn .t { font-weight: 700; font-size: 1.02rem; line-height: 1.2; }
-      .big-btn .s { color: var(--muted); font-size: 0.85rem; line-height: 1.3; margin-top: 2px; }
-      .big-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-      .big-btn.primary .s { color: inherit; opacity: 0.82; }
-      .big-btn.pulse { border-color: var(--amber); box-shadow: 0 0 0 3px color-mix(in srgb, var(--amber) 45%, transparent); }
-      label.big-btn { cursor: pointer; }
+      .appbar-icon {
+        width: 42px; height: 42px; flex: 0 0 auto; border-radius: 12px;
+        background: var(--accent); color: #fff;
+        display: flex; align-items: center; justify-content: center;
+        box-shadow: 0 6px 16px rgba(43, 140, 255, 0.4);
+      }
+      .appbar-text { min-width: 0; flex: 1; }
+      .appbar-text strong { display: block; font-size: 1.06rem; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .appbar-text span { display: block; color: var(--muted); font-size: 0.8rem; margin-top: 1px; }
+      .count-badge {
+        font-size: 0.8rem; font-weight: 700; background: var(--accent-soft);
+        color: #8fc2ff; border-radius: 999px; padding: 6px 12px; white-space: nowrap;
+      }
 
-      /* Escolha de como as bordas são colocadas: manual (padrão — depois
-         de cada foto a pessoa arrasta os cantos) ou automática. */
-      .edges-mode {
-        display: flex; flex-wrap: wrap; align-items: center;
-        justify-content: space-between; gap: 10px 16px;
-        margin-top: 12px; padding: 14px 16px;
+      /* ----- Telas (abas) ----- */
+      main { padding: 18px 16px calc(var(--nav-height) + 44px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))); }
+      .view { display: none; }
+      .view.active { display: block; }
+      .screen-title { margin: 2px 0 4px; font-size: 1.55rem; font-weight: 900; letter-spacing: -0.02em; }
+      .screen-sub { margin: 0 0 18px; color: var(--muted); font-size: 0.94rem; line-height: 1.45; }
+      .section-title { margin: 24px 2px 12px; font-size: 1.02rem; font-weight: 700; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+
+      /* ----- Ações rápidas da tela inicial ----- */
+      .quick-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+      @media (max-width: 420px) { .quick-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+      .quick-btn {
+        display: flex; flex-direction: column; align-items: center; gap: 8px;
+        min-height: 108px; padding: 16px 8px 12px; text-align: center;
         background: var(--surface); border: 1px solid var(--line);
         border-radius: var(--radius); box-shadow: var(--shadow);
+        transition: transform 0.12s ease, border-color 0.12s ease;
       }
-      .edges-mode .t { font-weight: 700; font-size: 1rem; }
-      .edges-mode p { margin: 3px 0 0; color: var(--muted); font-size: 0.87rem; line-height: 1.4; max-width: 30rem; }
-      .segmented {
-        display: flex; flex: 0 0 auto; padding: 4px; gap: 4px;
-        background: var(--surface-2); border: 1.5px solid var(--line); border-radius: 999px;
+      .quick-btn:active { transform: scale(0.97); }
+      label.quick-btn { cursor: pointer; }
+      .quick-btn .q-icon {
+        width: 50px; height: 50px; border-radius: 16px; color: #fff;
+        display: flex; align-items: center; justify-content: center;
       }
-      .segmented button {
-        min-height: 46px; padding: 0 20px; border: 0; border-radius: 999px;
-        background: transparent; font-weight: 700; font-size: 0.95rem; color: var(--muted);
-      }
-      .segmented button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
-      .privacy-note { color: var(--muted); font-size: 0.85rem; margin: 8px 2px 0; display: flex; gap: 7px; align-items: flex-start; }
-      .privacy-note svg { flex: 0 0 auto; margin-top: 1px; }
+      .q-blue { background: var(--accent); } .q-teal { background: #0ea5a4; }
+      .q-violet { background: #7c5cff; } .q-red { background: #e5484d; }
+      .quick-btn .t { font-weight: 700; font-size: 0.94rem; line-height: 1.15; }
+      .quick-btn .s { color: var(--muted); font-size: 0.74rem; line-height: 1.3; }
+      .quick-btn.pulse { border-color: var(--amber); box-shadow: 0 0 0 3px rgba(255, 176, 32, 0.4); }
 
-      .status {
-        display: none;
-        margin: 14px 0 0; padding: 12px 14px;
-        border-radius: 14px; font-size: 0.94rem; line-height: 1.45;
-        background: var(--danger-soft); color: var(--ink);
-        border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
+      /* ----- Cartão do documento atual ----- */
+      .current-doc {
+        width: 100%; display: flex; align-items: center; gap: 14px; text-align: left;
+        padding: 14px 16px; background: var(--surface);
+        border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
       }
-      .status.show { display: block; }
+      .current-doc:active { transform: scale(0.99); }
+      .current-thumb {
+        width: 52px; height: 68px; flex: 0 0 auto; border-radius: 8px; overflow: hidden;
+        background: var(--surface-2); border: 1px solid var(--line);
+        display: flex; align-items: center; justify-content: center; color: var(--muted);
+      }
+      .current-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+      .current-info { flex: 1; min-width: 0; }
+      .current-info strong { display: block; font-size: 1rem; }
+      .current-info span { display: block; color: var(--muted); font-size: 0.86rem; margin-top: 3px; line-height: 1.4; }
+      .chev { color: var(--muted); flex: 0 0 auto; }
 
-      /* Painel exibido quando a câmera embutida é bloqueada sem nem pedir
-         permissão (acontece dentro de alguns aplicativos/navegadores).
-         Em vez de só avisar o erro, ele oferece o caminho que funciona:
-         fotografar várias páginas seguidas com a câmera do aparelho. */
-      .camera-fallback, .next-page-bar {
-        display: none;
-        margin: 14px 0 0; padding: 16px;
-        border-radius: 16px; line-height: 1.5;
-        background: var(--surface); border: 1.5px solid var(--amber);
-        box-shadow: var(--shadow);
-      }
-      .camera-fallback.show, .next-page-bar.show { display: block; }
-      .camera-fallback p, .next-page-bar p { margin: 0; font-size: 0.96rem; }
-      .camera-fallback .fallback-hint { color: var(--muted); font-size: 0.87rem; margin-top: 10px; }
-      /* Painel do envio quando o aparelho não libera anexar o arquivo. */
-      .share-fallback {
-        margin: 12px 0 0; padding: 16px;
-        border-radius: 16px; line-height: 1.5;
-        background: var(--surface); border: 1.5px solid var(--amber);
-      }
-      .share-fallback[hidden] { display: none; }
-      .share-fallback p { margin: 0; font-size: 0.96rem; }
-      .share-fallback .fallback-hint { color: var(--muted); font-size: 0.87rem; margin-top: 10px; }
-      .fallback-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
-      .fallback-btn {
-        min-height: 52px; padding: 0 18px; border-radius: 14px;
-        border: 1.5px solid var(--line); background: var(--surface-2);
-        font-weight: 700; font-size: 0.96rem;
-      }
-      .fallback-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-      .fallback-btn:active { transform: scale(0.99); }
-
-      /* ----- 2. Câmera: vídeo, guia de enquadramento e contorno ao vivo ----- */
-      .camera {
-        display: none;
-        margin-top: 18px;
-        background: #000;
-        border-radius: 22px;
-        overflow: hidden;
-        box-shadow: var(--shadow);
-      }
-      .camera.open { display: block; }
-      .cam-stage { position: relative; background: #000; }
-      .cam-stage video {
-        display: block; width: 100%;
-        height: min(68vh, 640px);
-        object-fit: cover;
-      }
-      .cam-guide {
-        position: absolute; inset: 7% 8%;
-        pointer-events: none;
-      }
-      .cam-guide i {
-        position: absolute; width: 34px; height: 34px;
-        border: 4px solid var(--amber);
-      }
-      .cam-guide i:nth-child(1) { top: 0; left: 0; border-right: 0; border-bottom: 0; border-radius: 10px 0 0 0; }
-      .cam-guide i:nth-child(2) { top: 0; right: 0; border-left: 0; border-bottom: 0; border-radius: 0 10px 0 0; }
-      .cam-guide i:nth-child(3) { bottom: 0; left: 0; border-right: 0; border-top: 0; border-radius: 0 0 0 10px; }
-      .cam-guide i:nth-child(4) { bottom: 0; right: 0; border-left: 0; border-top: 0; border-radius: 0 0 10px 0; }
-      .cam-hint {
-        position: absolute; left: 50%; top: 14px; transform: translateX(-50%);
-        width: max-content; max-width: calc(100% - 32px);
-        text-align: center; color: #fff; font-size: 0.9rem; font-weight: 600;
-        background: rgba(8, 14, 12, 0.62); border-radius: 999px;
-        padding: 8px 16px; pointer-events: none;
-      }
-      .cam-hint.detected { background: var(--accent); }
-      .cam-overlay {
-        position: absolute; inset: 0; width: 100%; height: 100%;
-        pointer-events: none;
-      }
-      .cam-overlay polygon {
-        fill: rgba(47, 189, 138, 0.16);
-        stroke: var(--amber); stroke-width: 3; stroke-linejoin: round;
-      }
-      .cam-stage.has-quad .cam-guide { opacity: 0.25; }
-      .cam-guide { transition: opacity 0.2s ease; }
-      .cam-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
-      .cam-flash.go { animation: flash 0.28s ease-out; }
-      @keyframes flash { 0% { opacity: 0.85; } 100% { opacity: 0; } }
-      .cam-bar {
-        display: flex; align-items: center; justify-content: space-between;
-        gap: 10px; padding: 14px 16px calc(14px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) * 0);
-        background: #0a0d0c; color: #fff;
-      }
-      .cam-side { display: flex; gap: 8px; min-width: 104px; }
-      .cam-side.right { justify-content: flex-end; }
-      .icon-btn {
-        width: 48px; height: 48px; min-height: 48px;
-        display: inline-flex; align-items: center; justify-content: center;
-        border-radius: 50%; border: 1px solid rgba(255,255,255,0.28);
-        background: rgba(255,255,255,0.08); color: #fff;
-      }
-      .icon-btn[aria-pressed="true"] { background: var(--amber); color: #231600; border-color: var(--amber); }
-      .shutter {
-        width: 72px; height: 72px; min-height: 72px; flex: 0 0 auto;
-        border-radius: 50%;
-        border: 5px solid #fff;
-        background: var(--accent);
-        box-shadow: inset 0 0 0 4px #0a0d0c;
-      }
-      .shutter:active { transform: scale(0.94); }
-      .cam-count {
-        font-family: "IBM Plex Mono", monospace; font-size: 0.85rem;
-        background: rgba(255,255,255,0.12); border-radius: 999px; padding: 8px 12px;
-        white-space: nowrap;
-      }
-      .done-btn {
-        min-height: 48px; padding: 0 18px; border-radius: 999px;
-        border: 0; background: var(--amber); color: #231600; font-weight: 700;
-      }
-
-      /* ----- 3. Área de trabalho: páginas à esquerda, PDF à direita ----- */
-      .work { display: grid; grid-template-columns: 1fr; gap: 18px; margin-top: 24px; align-items: start; }
-      @media (min-width: 920px) {
-        .work { grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr); }
-        .pdf-panel { position: sticky; top: 18px; }
-      }
+      /* ----- Painéis genéricos ----- */
       .panel {
-        background: var(--surface);
-        border: 1px solid var(--line);
-        border-radius: 22px;
-        box-shadow: var(--shadow);
-        padding: 18px;
+        background: var(--surface); border: 1px solid var(--line);
+        border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px;
       }
-      .panel h2 { margin: 0; font-size: 1.12rem; letter-spacing: -0.01em; }
+      .panel h2 { margin: 0; font-size: 1.1rem; }
       .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
-      .count-badge {
-        font-family: "IBM Plex Mono", monospace; font-size: 0.82rem;
-        background: var(--accent-soft); color: var(--ink);
-        border-radius: 999px; padding: 5px 11px; white-space: nowrap;
-      }
-      .text-btn {
-        min-height: 44px; padding: 0 10px; border: 0; background: none;
-        color: var(--danger); font-weight: 600; font-size: 0.92rem; border-radius: 10px;
-      }
-
-      .empty {
-        border: 2px dashed var(--line); border-radius: 16px;
-        padding: 30px 20px; text-align: center; color: var(--muted);
-      }
+      .text-btn { min-height: 44px; padding: 0 10px; border: 0; background: none; color: var(--danger); font-weight: 700; font-size: 0.92rem; border-radius: 10px; }
+      .empty { border: 2px dashed var(--line); border-radius: 16px; padding: 30px 20px; text-align: center; color: var(--muted); }
       .empty .doc-art {
-        width: 74px; height: 94px; margin: 0 auto 14px; position: relative;
+        width: 70px; height: 90px; margin: 0 auto 14px; position: relative;
         background: var(--surface-2); border: 1.5px solid var(--line); border-radius: 8px;
       }
       .empty .doc-art::before, .empty .doc-art::after {
         content: ""; position: absolute; left: 12px; right: 12px; height: 5px; border-radius: 3px;
-        background: var(--line);
-        box-shadow: 0 13px 0 var(--line), 0 26px 0 var(--line);
+        background: var(--surface-3); box-shadow: 0 13px 0 var(--surface-3), 0 26px 0 var(--surface-3);
       }
       .empty .doc-art::before { top: 16px; }
-      .empty .doc-art::after { top: 62px; right: 30px; box-shadow: none; }
-      .empty p { margin: 0; line-height: 1.5; font-size: 0.95rem; }
+      .empty .doc-art::after { top: 60px; right: 30px; box-shadow: none; }
+      .empty p { margin: 0; line-height: 1.55; font-size: 0.95rem; }
+      .privacy-note { color: var(--muted); font-size: 0.86rem; line-height: 1.5; margin: 14px 2px 0; display: flex; gap: 8px; align-items: flex-start; }
+      .privacy-note svg { flex: 0 0 auto; margin-top: 2px; }
 
-      .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 12px; }
+      /* Avisos e planos B (câmera bloqueada, próxima página, envio) */
+      .status {
+        display: none; position: fixed; z-index: 65; top: 78px; left: 50%;
+        transform: translateX(-50%); width: min(calc(var(--app-width) - 24px), calc(100vw - 24px));
+        padding: 13px 16px; border-radius: 14px; font-size: 0.93rem; line-height: 1.45;
+        background: #3a1d22; color: #ffd9d4; border: 1px solid rgba(255, 122, 110, 0.5);
+        box-shadow: var(--shadow);
+      }
+      .status.show { display: block; }
+      .camera-fallback, .next-page-bar, .share-fallback {
+        display: none; margin: 16px 0 0; padding: 16px; border-radius: 16px; line-height: 1.5;
+        background: var(--surface); border: 1.5px solid var(--amber); box-shadow: var(--shadow);
+      }
+      .camera-fallback.show, .next-page-bar.show { display: block; }
+      .share-fallback { display: block; }
+      .share-fallback[hidden] { display: none; }
+      .camera-fallback p, .next-page-bar p, .share-fallback p { margin: 0; font-size: 0.96rem; }
+      .fallback-hint { color: var(--muted); font-size: 0.87rem; margin-top: 10px !important; }
+      .fallback-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+      .fallback-btn {
+        min-height: 52px; padding: 0 18px; border-radius: 14px; flex: 1 1 auto;
+        border: 1.5px solid var(--line); background: var(--surface-2); font-weight: 700; font-size: 0.95rem;
+      }
+      .fallback-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+      .fallback-btn:active { transform: scale(0.99); }
+
+      /* ----- Histórico de PDFs (lista de documentos) ----- */
+      .history-note { color: var(--muted); font-size: 0.9rem; line-height: 1.55; margin: 0 0 14px; }
+      .history-list { display: grid; gap: 10px; }
+      .history-item {
+        display: flex; gap: 13px; padding: 14px;
+        border: 1px solid var(--line); border-radius: 16px; background: var(--surface);
+        box-shadow: var(--shadow);
+      }
+      .pdf-icon {
+        width: 46px; height: 58px; flex: 0 0 auto; border-radius: 7px; position: relative;
+        background: #f4f6fa; color: #d92d20; font-weight: 900; font-size: 0.82rem;
+        display: flex; align-items: center; justify-content: center; letter-spacing: 0.02em;
+      }
+      .pdf-icon::after {
+        content: ""; position: absolute; top: 0; right: 0;
+        border-style: solid; border-width: 0 13px 13px 0;
+        border-color: var(--surface) var(--surface) #d92d20 #d92d20; border-radius: 0 7px 0 4px;
+      }
+      .history-body { flex: 1; min-width: 0; }
+      .history-info { min-width: 0; }
+      .history-name { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+      .history-meta { margin: 4px 0 0; color: var(--muted); font-size: 0.85rem; line-height: 1.45; }
+      .history-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 11px; }
+      .history-btn {
+        min-height: 42px; padding: 0 14px; border-radius: 999px;
+        border: 1.5px solid var(--line); background: var(--surface-2); font-weight: 700; font-size: 0.88rem;
+      }
+      .history-btn.whatsapp { background: var(--whatsapp); border-color: var(--whatsapp); color: #fff; }
+      .history-btn.danger { color: var(--danger); }
+
+      /* ----- Grade de páginas ----- */
+      .thumbs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+      @media (max-width: 380px) { .thumbs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
       .thumb {
         position: relative; padding: 0; border: 2px solid var(--line);
-        border-radius: 14px; overflow: hidden; background: var(--surface-2);
-        text-align: left; min-height: 44px;
+        border-radius: 14px; overflow: hidden; background: var(--surface-2); text-align: left;
       }
       .thumb img { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; background: #fff; }
-      .thumb .meta {
-        display: flex; justify-content: space-between; align-items: center; gap: 6px;
-        padding: 7px 9px; font-size: 0.78rem; color: var(--muted);
+      .thumb .meta { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 7px 9px; font-size: 0.76rem; color: var(--muted); }
+      .thumb .num { font-weight: 700; color: var(--ink); }
+      .thumb.selected { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(43, 140, 255, 0.5); }
+      .pages-actions { display: flex; gap: 10px; margin-top: 16px; }
+      .pages-actions button {
+        flex: 1; min-height: 54px; border-radius: 14px; font-weight: 700; font-size: 0.98rem;
+        display: flex; align-items: center; justify-content: center; gap: 9px;
       }
-      .thumb .num { font-family: "IBM Plex Mono", monospace; font-weight: 600; color: var(--ink); }
-      .thumb.selected { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
+      .btn-outline { border: 1.5px solid var(--accent); background: transparent; color: #8fc2ff; }
+      .btn-solid { border: 0; background: var(--accent); color: #fff; }
 
-      /* ----- 4. Editor da página: prévia, filtros e ajuste de bordas ----- */
-      .editor { margin-top: 18px; display: none; }
+      /* ----- Editor da página ----- */
+      .editor { margin-top: 20px; display: none; }
       .editor.open { display: block; }
-      .preview-box {
-        background:
-          repeating-conic-gradient(var(--surface-2) 0% 25%, var(--surface) 0% 50%) 0 0 / 22px 22px;
-        border: 1px solid var(--line); border-radius: 16px;
-        padding: 12px; display: flex; justify-content: center;
+      .preview-stage {
+        background: #05070b; border: 1px solid var(--line); border-radius: 18px;
+        padding: 18px 14px 12px; text-align: center;
       }
+      .preview-box { display: flex; justify-content: center; }
       .preview-box canvas {
-        max-width: 100%; max-height: 58vh; width: auto; height: auto;
-        border-radius: 6px; box-shadow: 0 4px 18px rgba(0,0,0,0.22); background: #fff;
+        max-width: 100%; max-height: 52vh; width: auto; height: auto;
+        border-radius: 4px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6); background: #fff;
       }
-      .editor-label { font-family: "IBM Plex Mono", monospace; font-size: 0.8rem; color: var(--muted); margin: 16px 0 8px; }
-      .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+      .preview-page-label { color: var(--muted); font-size: 0.85rem; font-weight: 500; margin: 12px 0 2px; }
+      .editor-label { font-size: 0.82rem; font-weight: 700; color: var(--muted); letter-spacing: 0.06em; margin: 18px 2px 10px; }
+      /* Faixa de filtros com miniatura de cada aparência, como no app de referência. */
+      .chips { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+      @media (max-width: 420px) { .chips { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
       .chip {
-        min-height: 44px; padding: 0 16px; border-radius: 999px;
-        border: 1.5px solid var(--line); background: var(--surface); font-weight: 600; font-size: 0.92rem;
+        padding: 6px 4px 8px; border-radius: 14px; border: 2px solid var(--line);
+        background: var(--surface-2); font-weight: 600; font-size: 0.78rem; line-height: 1.2;
+        display: flex; flex-direction: column; align-items: center; gap: 7px;
       }
-      .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-      .tool-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+      .chip canvas { width: 100%; max-width: 64px; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 6px; background: #fff; display: block; }
+      .chip[aria-pressed="true"] { border-color: var(--accent); color: #8fc2ff; background: var(--accent-soft); }
+      /* Barra de ferramentas do editor: ícone sobre o nome. */
+      .tool-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
+      @media (min-width: 560px) { .tool-row { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
       .tool-btn {
-        display: inline-flex; align-items: center; gap: 8px;
-        min-height: 48px; padding: 0 16px; border-radius: 14px;
-        border: 1.5px solid var(--line); background: var(--surface-2); font-weight: 600; font-size: 0.93rem;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+        min-height: 66px; padding: 10px 4px; border-radius: 14px;
+        border: 1px solid var(--line); background: var(--surface-2); font-weight: 600; font-size: 0.84rem;
       }
+      .tool-btn:active { transform: scale(0.97); }
       .tool-btn.danger { color: var(--danger); }
-      .tool-btn:disabled { opacity: 0.4; }
+      .edge-status { display: flex; align-items: center; gap: 8px; margin: 14px 2px 0; font-size: 0.9rem; color: var(--muted); line-height: 1.45; }
+      .edge-status .dot { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 50%; background: var(--amber); }
+      .edge-status.ok .dot { background: #2fbd8a; }
 
-      /* Editor de bordas (4 cantos) */
-      .edge-stage { position: relative; overflow: hidden; border-radius: 12px; background: #111; touch-action: none; }
-      .edge-stage img { display: block; width: 100%; height: auto; max-height: 62vh; object-fit: contain; background: #111; }
+      /* ----- Tela de recorte manual (tela cheia, como no TapScanner) ----- */
+      #edgeWrap[hidden] { display: none; }
+      #edgeWrap {
+        position: fixed; inset: 0; z-index: 80; background: #000;
+        display: flex; flex-direction: column;
+        max-width: var(--app-width); margin: 0 auto;
+      }
+      .edge-topbar {
+        display: flex; align-items: center; gap: 10px; padding: 14px 16px 8px;
+      }
+      .edge-title { margin: 0; font-size: 1.05rem; flex: 1; }
+      .edge-cancel { min-height: 44px; padding: 0 8px; border: 0; background: none; color: #8fc2ff; font-weight: 700; font-size: 0.98rem; }
+      .edge-subtitle { color: var(--muted); font-size: 0.88rem; line-height: 1.45; margin: 0; padding: 0 16px 10px; }
+      .edge-stage { position: relative; flex: 1; min-height: 0; margin: 4px 12px; overflow: hidden; border-radius: 10px; background: #000; touch-action: none; }
+      .edge-stage img { display: block; width: 100%; height: 100%; object-fit: contain; background: #000; }
       .edge-overlay { position: absolute; touch-action: none; }
       .edge-overlay svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-      .edge-overlay .shade { fill: rgba(0,0,0,0.55); fill-rule: evenodd; }
+      .edge-overlay .shade { fill: rgba(0, 0, 0, 0.62); fill-rule: evenodd; }
       .edge-overlay .outline {
-        fill: rgba(227, 154, 38, 0.10); stroke: var(--amber);
+        fill: rgba(43, 140, 255, 0.12); stroke: var(--accent);
         stroke-width: 2.5; stroke-linejoin: round; vector-effect: non-scaling-stroke;
       }
       .edge-overlay .handle {
-        position: absolute; width: 42px; height: 42px; margin: -21px 0 0 -21px;
-        border-radius: 50%; background: var(--amber); border: 3px solid #fff;
-        box-shadow: 0 2px 8px rgba(0,0,0,0.45); touch-action: none; cursor: grab;
+        position: absolute; width: 40px; height: 40px; margin: -20px 0 0 -20px;
+        border-radius: 50%; background: var(--accent); border: 3.5px solid #fff;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55); touch-action: none; cursor: grab;
       }
       .edge-overlay .handle:active { cursor: grabbing; }
-      /* Alças do meio de cada lateral: arrastar move a borda inteira
-         (os dois cantos dela juntos), sem precisar acertar canto a canto. */
       .edge-overlay .handle.side {
-        width: 34px; height: 34px; margin: -17px 0 0 -17px;
-        background: #fff; border-color: var(--amber);
+        width: 32px; height: 32px; margin: -16px 0 0 -16px;
+        background: #fff; border-color: var(--accent);
       }
-      .edge-title { margin: 0 0 4px; font-size: 1.08rem; letter-spacing: -0.01em; }
-      .edge-apply {
-        background: var(--accent) !important; color: var(--accent-ink) !important;
-        border-color: var(--accent) !important; font-weight: 800;
+      .edge-hint { color: var(--muted); font-size: 0.85rem; margin: 0; padding: 10px 16px 0; line-height: 1.45; }
+      .edge-actions {
+        display: flex; gap: 10px; padding: 14px 16px calc(16px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
       }
-      .edge-hint { color: var(--muted); font-size: 0.9rem; margin: 10px 2px 0; line-height: 1.45; }
-      .edge-status {
-        display: flex; align-items: center; gap: 8px;
-        margin: 12px 2px 0; font-size: 0.9rem; color: var(--muted); line-height: 1.4;
-      }
-      .edge-status .dot {
-        flex: 0 0 auto; width: 10px; height: 10px; border-radius: 50%;
-        background: var(--amber);
-      }
-      .edge-status.ok .dot { background: var(--accent); }
+      .edge-actions .tool-btn { flex: 1; flex-direction: row; min-height: 56px; font-size: 0.92rem; border-radius: 14px; }
+      .edge-apply { background: var(--accent) !important; color: #fff !important; border-color: var(--accent) !important; font-weight: 800; flex: 1.4 !important; }
 
-      /* ----- 5. Painel de geração do PDF ----- */
-      .field { margin-bottom: 14px; }
-      .field label { display: block; font-weight: 600; font-size: 0.92rem; margin-bottom: 7px; }
+      /* ----- Câmera em tela cheia ----- */
+      .camera { display: none; }
+      .camera.open {
+        position: fixed; inset: 0; z-index: 70; background: #000;
+        display: flex; flex-direction: column;
+        max-width: var(--app-width); margin: 0 auto;
+      }
+      .cam-stage { position: relative; flex: 1; min-height: 0; background: #000; overflow: hidden; }
+      .cam-stage video { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+      .cam-guide { position: absolute; inset: 8% 9%; pointer-events: none; transition: opacity 0.2s ease; }
+      .cam-guide i { position: absolute; width: 36px; height: 36px; border: 4px solid var(--accent); }
+      .cam-guide i:nth-child(1) { top: 0; left: 0; border-right: 0; border-bottom: 0; border-radius: 12px 0 0 0; }
+      .cam-guide i:nth-child(2) { top: 0; right: 0; border-left: 0; border-bottom: 0; border-radius: 0 12px 0 0; }
+      .cam-guide i:nth-child(3) { bottom: 0; left: 0; border-right: 0; border-top: 0; border-radius: 0 0 0 12px; }
+      .cam-guide i:nth-child(4) { bottom: 0; right: 0; border-left: 0; border-top: 0; border-radius: 0 0 12px 0; }
+      .cam-stage.has-quad .cam-guide { opacity: 0.2; }
+      .cam-hint {
+        position: absolute; left: 50%; top: calc(14px + env(safe-area-inset-top, 0px)); transform: translateX(-50%);
+        width: max-content; max-width: calc(100% - 32px); text-align: center;
+        color: #fff; font-size: 0.9rem; font-weight: 600;
+        background: rgba(5, 8, 14, 0.66); border-radius: 999px; padding: 9px 16px; pointer-events: none;
+      }
+      .cam-hint.detected { background: var(--accent-dark); }
+      .cam-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+      .cam-overlay polygon { fill: rgba(43, 140, 255, 0.16); stroke: var(--accent); stroke-width: 3; stroke-linejoin: round; }
+      .cam-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+      .cam-flash.go { animation: flash 0.28s ease-out; }
+      @keyframes flash { 0% { opacity: 0.85; } 100% { opacity: 0; } }
+      /* Modos de bordas sobre a câmera, como as abas de modo do TapScanner. */
+      .cam-modes { display: flex; justify-content: center; gap: 8px; padding: 12px 16px 2px; background: #000; }
+      .cam-modes button {
+        min-height: 42px; padding: 0 18px; border-radius: 999px; font-weight: 700; font-size: 0.9rem;
+        border: 1.5px solid rgba(255, 255, 255, 0.35); background: transparent; color: rgba(255, 255, 255, 0.75);
+      }
+      .cam-modes button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+      .cam-bar {
+        display: flex; align-items: center; justify-content: space-between; gap: 10px;
+        padding: 12px 18px calc(16px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+        background: #000; color: #fff;
+      }
+      .cam-side { display: flex; align-items: center; gap: 10px; min-width: 108px; }
+      .cam-side.right { justify-content: flex-end; }
+      .icon-btn {
+        width: 50px; height: 50px; min-height: 50px;
+        display: inline-flex; align-items: center; justify-content: center;
+        border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.3);
+        background: rgba(255, 255, 255, 0.08); color: #fff;
+      }
+      .icon-btn[aria-pressed="true"] { background: var(--amber); color: #231600; border-color: var(--amber); }
+      .shutter {
+        width: 76px; height: 76px; min-height: 76px; flex: 0 0 auto; border-radius: 50%;
+        border: 5px solid #fff; background: var(--accent); box-shadow: inset 0 0 0 4px #000;
+      }
+      .shutter:active { transform: scale(0.94); }
+      .cam-count { font-size: 0.85rem; font-weight: 700; background: rgba(255, 255, 255, 0.14); border-radius: 999px; padding: 8px 12px; white-space: nowrap; }
+      .done-btn { min-height: 50px; padding: 0 20px; border-radius: 999px; border: 0; background: #fff; color: #0b0e14; font-weight: 800; }
+      .cam-footnote { font-size: 0.87rem; color: rgba(255, 255, 255, 0.8); }
+
+      /* ----- Exportar PDF ----- */
+      .field { margin-bottom: 16px; }
+      .field label { display: block; font-weight: 700; font-size: 0.92rem; margin-bottom: 8px; }
       .field input[type="text"], .field select {
-        width: 100%; min-height: 52px; padding: 0 14px;
+        width: 100%; min-height: 54px; padding: 0 14px;
         border: 1.5px solid var(--line); border-radius: 14px;
-        background: var(--surface-2); font-size: 1rem;
+        background: var(--surface-2); font-size: 1rem; color: var(--ink);
       }
       .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+      .field-hint { color: var(--muted); font-size: 0.85rem; line-height: 1.45; margin: 8px 2px 0; }
       .pdf-btn {
         width: 100%; min-height: 60px; border: 0; border-radius: 16px;
-        background: var(--accent); color: var(--accent-ink);
-        font-weight: 800; font-size: 1.05rem;
-        display: flex; align-items: center; justify-content: center; gap: 10px;
-        margin-top: 4px;
+        background: var(--accent); color: #fff; font-weight: 800; font-size: 1.05rem;
+        display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 4px;
+        box-shadow: 0 8px 20px rgba(43, 140, 255, 0.35);
       }
       .pdf-btn:active:not(:disabled) { transform: scale(0.99); }
       .share-btn {
-        width: 100%; min-height: 54px; border-radius: 16px; margin-top: 10px;
-        border: 1.5px solid var(--line); background: var(--surface);
+        width: 100%; min-height: 56px; border-radius: 16px; margin-top: 10px;
+        border: 1.5px solid var(--accent); background: transparent; color: #8fc2ff;
         font-weight: 700; display: none; align-items: center; justify-content: center; gap: 10px;
       }
       .share-btn.show { display: flex; }
-      .pdf-note { color: var(--muted); font-size: 0.87rem; line-height: 1.5; margin: 12px 2px 0; }
-
-      .field-hint { color: var(--muted); font-size: 0.85rem; line-height: 1.45; margin: 7px 2px 0; }
       .whatsapp-btn {
-        width: 100%; min-height: 54px; border-radius: 16px; margin-top: 10px;
-        border: 0; background: #0e7a43; color: #ffffff;
-        font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 10px;
+        width: 100%; min-height: 56px; border-radius: 16px; margin-top: 10px;
+        border: 0; background: var(--whatsapp); color: #fff; font-weight: 800;
+        display: flex; align-items: center; justify-content: center; gap: 10px;
       }
       .whatsapp-btn:active:not(:disabled) { transform: scale(0.99); }
       .pdf-result {
-        margin: 12px 0 0; padding: 12px 14px; border-radius: 14px;
-        background: var(--accent-soft); font-size: 0.92rem; line-height: 1.5;
-        overflow-wrap: anywhere;
+        margin: 14px 0 0; padding: 13px 15px; border-radius: 14px;
+        background: var(--accent-soft); font-size: 0.93rem; line-height: 1.55; overflow-wrap: anywhere;
       }
       .pdf-result.warning { background: var(--danger-soft); }
+      .pdf-note { color: var(--muted); font-size: 0.88rem; line-height: 1.55; margin: 14px 2px 0; }
 
-      /* ----- 6. Histórico de PDFs gerados ----- */
-      .history-panel { margin-top: 18px; }
-      .history-note { color: var(--muted); font-size: 0.92rem; line-height: 1.55; margin: 0 0 14px; }
-      .history-list { display: grid; gap: 10px; }
-      .history-item {
-        display: flex; align-items: center; justify-content: space-between;
-        gap: 14px; padding: 14px 16px;
-        border: 1px solid var(--line); border-radius: 16px; background: var(--surface-2);
+      /* ----- Ferramentas ----- */
+      .edges-mode {
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+        gap: 12px 16px; padding: 16px; background: var(--surface);
+        border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
       }
-      .history-info { min-width: 0; }
-      .history-name { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
-      .history-meta { margin: 4px 0 0; color: var(--muted); font-size: 0.87rem; line-height: 1.45; }
-      .history-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; flex: 0 0 auto; }
-      .history-btn {
-        min-height: 44px; padding: 0 14px; border-radius: 12px;
-        border: 1.5px solid var(--line); background: var(--surface);
-        font-weight: 600; font-size: 0.9rem;
-      }
-      .history-btn.whatsapp { background: #0e7a43; border-color: #0e7a43; color: #ffffff; }
-      .history-btn.danger { color: var(--danger); }
-      @media (max-width: 640px) {
-        .history-item { flex-direction: column; align-items: stretch; }
-        .history-actions { justify-content: flex-start; }
-      }
-
-      .tips { margin-top: 18px; }
+      .edges-mode .t { font-weight: 700; font-size: 1rem; }
+      .edges-mode p { margin: 4px 0 0; color: var(--muted); font-size: 0.88rem; line-height: 1.45; max-width: 30rem; }
+      .segmented { display: flex; flex: 0 0 auto; padding: 4px; gap: 4px; background: var(--surface-2); border: 1.5px solid var(--line); border-radius: 999px; }
+      .segmented button { min-height: 46px; padding: 0 20px; border: 0; border-radius: 999px; background: transparent; font-weight: 700; font-size: 0.95rem; color: var(--muted); }
+      .segmented button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+      .tips { margin-top: 16px; }
       .tips ol { margin: 0; padding-left: 1.25rem; color: var(--muted); line-height: 1.65; font-size: 0.94rem; }
       .tips li::marker { color: var(--accent); font-weight: 700; }
 
-      /* Aviso flutuante temporário (ex.: "Página capturada"). */
+      /* ----- Barra de navegação inferior com botão central ----- */
+      .bottom-nav {
+        position: fixed; z-index: 50; bottom: 0; left: 50%; transform: translateX(-50%);
+        width: min(var(--app-width), 100%);
+        display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+        background: rgba(13, 17, 26, 0.97); backdrop-filter: blur(12px);
+        border-top: 1px solid var(--line);
+        padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+      }
+      .nav-btn {
+        position: relative; border: 0; background: none; color: var(--muted);
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+        min-height: var(--nav-height); padding: 8px 2px 6px; font-size: 0.72rem; font-weight: 600;
+      }
+      .nav-btn.active { color: var(--accent); }
+      .nav-badge {
+        position: absolute; top: 8px; right: calc(50% - 24px);
+        min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px;
+        background: var(--accent); color: #fff; font-size: 0.7rem; font-weight: 800;
+        display: flex; align-items: center; justify-content: center;
+      }
+      .nav-badge[hidden] { display: none; }
+      .fab-wrap { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 6px; }
+      .fab {
+        position: absolute; top: -26px; left: 50%; transform: translateX(-50%);
+        width: 66px; height: 66px; border-radius: 50%; border: 5px solid var(--bg);
+        background: var(--accent); color: #fff;
+        display: flex; align-items: center; justify-content: center;
+        box-shadow: 0 10px 24px rgba(43, 140, 255, 0.5);
+      }
+      .fab:active { transform: translateX(-50%) scale(0.94); }
+      .fab-label { font-size: 0.72rem; font-weight: 700; color: var(--accent); }
+
       .toast {
-        position: fixed; left: 50%; bottom: calc(22px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+        position: fixed; left: 50%;
+        bottom: calc(var(--nav-height) + 30px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
         transform: translate(-50%, 16px);
-        background: var(--ink); color: var(--bg);
-        padding: 13px 20px; border-radius: 999px; font-weight: 600; font-size: 0.94rem;
-        box-shadow: 0 12px 32px rgba(0,0,0,0.35);
+        background: #eef3fb; color: #0b0e14;
+        padding: 13px 20px; border-radius: 999px; font-weight: 600; font-size: 0.93rem;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
         opacity: 0; pointer-events: none; transition: opacity 0.2s ease, transform 0.2s ease;
-        z-index: 50; max-width: calc(100vw - 32px); text-align: center;
+        z-index: 90; max-width: calc(100vw - 32px); text-align: center;
       }
       .toast.show { opacity: 1; transform: translate(-50%, 0); }
-      .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-      /* Respeita quem pediu menos animação nas configurações do sistema. */
       @media (prefers-reduced-motion: reduce) {
         * { transition: none !important; animation: none !important; }
       }
     </style>
   </head>
   <body>
-    <main class="wrap">
-      <!-- Região 1: apresentação e as três formas de adicionar páginas.
-           "Abrir a câmera" usa a câmera dentro da página (getUserMedia);
-           "Fotografar" e "Da galeria" são <label> ligados a inputs de
-           arquivo escondidos logo abaixo — truque padrão para estilizar
-           o seletor de arquivos do sistema. -->
-      <section class="intro">
-        <h1>Digitalize o documento<br />e gere o PDF</h1>
-        <p>Fotografe uma ou várias páginas e posicione as bordas do documento com o dedo, arrastando os cantos. A perspectiva é corrigida e tudo sai em um único arquivo PDF.</p>
+    <div class="app">
+      <!-- Barra superior do aplicativo. -->
+      <header class="appbar">
+        <span class="appbar-icon" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M4 12h16"/></svg>
+        </span>
+        <span class="appbar-text">
+          <strong>Scanner de Documentos</strong>
+          <span>Digitalize, ajuste e exporte em PDF</span>
+        </span>
+        <span class="count-badge" id="appbarCount">0 pág.</span>
+      </header>
 
-        <div class="capture-actions">
-          <button class="big-btn primary" id="btnCamera" type="button">
-            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h3l2-3h8l2 3h3v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg>
-            <span><span class="t">Abrir a câmera</span><br /><span class="s">Escanear várias páginas seguidas</span></span>
+      <main>
+        <!-- ============ Tela: Documentos (inicial) ============ -->
+        <section class="view active" id="viewHome" aria-label="Documentos">
+          <h1 class="screen-title">Meus documentos</h1>
+          <p class="screen-sub">Escaneie o papel, posicione as bordas com o dedo e gere um único PDF — sem assinatura e sem marca d'água.</p>
+
+          <!-- Ações rápidas, como na tela inicial do app de referência:
+               câmera embutida, câmera do aparelho, galeria e exportar. -->
+          <div class="quick-actions">
+            <button class="quick-btn" id="btnCamera" type="button">
+              <span class="q-icon q-blue"><svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h3l2-3h8l2 3h3v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg></span>
+              <span class="t">Escanear</span>
+              <span class="s">Várias páginas seguidas</span>
+            </button>
+            <label class="quick-btn" id="labelPhoto" for="inputPhoto">
+              <span class="q-icon q-teal"><svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h3M4 4v3M20 4h-3M20 4v3M4 20h3M4 20v-3M20 20h-3M20 20v-3"/><path d="M7 12h10"/></svg></span>
+              <span class="t">Fotografar</span>
+              <span class="s">Câmera do aparelho</span>
+            </label>
+            <label class="quick-btn" for="inputGallery">
+              <span class="q-icon q-violet"><svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m5 17 5-4 3 3 3-2 3 3"/></svg></span>
+              <span class="t">Galeria</span>
+              <span class="s">Fotos que você já tem</span>
+            </label>
+            <button class="quick-btn" id="btnGoExport" type="button">
+              <span class="q-icon q-red"><svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/><path d="M10 16h5M10 12.5h5"/></svg></span>
+              <span class="t">Exportar</span>
+              <span class="s">Gerar o PDF</span>
+            </button>
+          </div>
+          <input class="sr-only" id="inputPhoto" type="file" accept="image/*" capture="environment" />
+          <input class="sr-only" id="inputGallery" type="file" accept="image/*" multiple />
+
+          <!-- Plano B quando a câmera embutida é bloqueada sem pedir permissão. -->
+          <div class="camera-fallback" id="cameraFallback" aria-live="polite">
+            <p id="cameraFallbackText"></p>
+            <div class="fallback-actions">
+              <button class="fallback-btn primary" id="btnFallbackPhoto" type="button">Fotografar com a câmera do aparelho</button>
+              <button class="fallback-btn" id="btnRetryCamera" type="button">Tentar a câmera aqui de novo</button>
+            </div>
+            <p class="fallback-hint">Fotografando pelo aparelho, você escaneia várias páginas seguidas do mesmo jeito: a cada foto, aparece o botão para fotografar a próxima. Se quiser liberar a câmera aqui dentro, procure a permissão de câmera nas configurações do navegador ou do aplicativo onde esta página está aberta.</p>
+          </div>
+
+          <!-- Barra do modo "várias páginas": depois de cada foto. -->
+          <div class="next-page-bar" id="nextPageBar" aria-live="polite">
+            <p id="nextPageText"></p>
+            <div class="fallback-actions">
+              <button class="fallback-btn primary" id="btnNextPhoto" type="button">Fotografar próxima página</button>
+              <button class="fallback-btn" id="btnFinishPhotos" type="button">Concluir</button>
+            </div>
+          </div>
+
+          <h2 class="section-title">Documento atual</h2>
+          <button class="current-doc" id="btnGoPages" type="button">
+            <span class="current-thumb" id="homeThumbWrap">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/></svg>
+            </span>
+            <span class="current-info">
+              <strong id="homePageCount">Nenhuma página ainda</strong>
+              <span id="homeDocHint">Toque em Escanear ou no botão azul abaixo para digitalizar a primeira página.</span>
+            </span>
+            <svg class="chev" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
           </button>
-          <label class="big-btn" id="labelPhoto" for="inputPhoto">
-            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h3M4 4v3M20 4h-3M20 4v3M4 20h3M4 20v-3M20 20h-3M20 20v-3"/><path d="M7 12h10"/></svg>
-            <span><span class="t">Fotografar</span><br /><span class="s">Câmera do aparelho, várias páginas seguidas</span></span>
-          </label>
-          <label class="big-btn" for="inputGallery">
-            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m5 17 5-4 3 3 3-2 3 3"/></svg>
-            <span><span class="t">Da galeria</span><br /><span class="s">Fotos que você já tem</span></span>
-          </label>
-        </div>
-        <!-- Como as bordas são colocadas. Manual é o padrão: depois de
-             cada foto, abre a tela de arrastar os cantos. Automática
-             aceita a detecção sem perguntar. -->
-        <div class="edges-mode">
-          <div>
-            <span class="t" id="edgesModeLabel">Bordas do documento</span>
-            <p id="edgesModeHint">Manual: depois de cada foto, você arrasta os cantos e as laterais até as pontas do papel.</p>
-          </div>
-          <div class="segmented" role="group" aria-labelledby="edgesModeLabel">
-            <button id="btnModeManual" type="button" aria-pressed="true">Manual</button>
-            <button id="btnModeAuto" type="button" aria-pressed="false">Automática</button>
-          </div>
-        </div>
-        <input class="sr-only" id="inputPhoto" type="file" accept="image/*" capture="environment" />
-        <input class="sr-only" id="inputGallery" type="file" accept="image/*" multiple />
-        <p class="privacy-note">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
-          <span>As imagens são processadas no seu aparelho e não são enviadas para nenhum servidor.</span>
-        </p>
-        <div class="status" id="status" role="alert"></div>
 
-        <!-- Preenchido pelo JavaScript quando a câmera embutida é negada.
-             Os botões são o conserto prático: a câmera do aparelho não
-             depende da permissão que foi bloqueada aqui dentro. -->
-        <div class="camera-fallback" id="cameraFallback" aria-live="polite">
-          <p id="cameraFallbackText"></p>
-          <div class="fallback-actions">
-            <button class="fallback-btn primary" id="btnFallbackPhoto" type="button">Fotografar com a câmera do aparelho</button>
-            <button class="fallback-btn" id="btnRetryCamera" type="button">Tentar a câmera aqui de novo</button>
+          <h2 class="section-title">PDFs gerados <span class="count-badge" id="historyCount">nenhum PDF</span></h2>
+          <p class="history-note">Todo PDF que você gerar fica salvo aqui automaticamente, com nome e tamanho, para baixar ou enviar depois. Os arquivos ficam guardados neste aparelho enquanto esta página estiver aberta — baixe os que quiser manter.</p>
+          <div class="empty" id="historyEmpty">
+            <div class="doc-art" aria-hidden="true"></div>
+            <p>Nenhum PDF gerado ainda.<br />Digitalize as páginas e gere o primeiro PDF.</p>
           </div>
-          <p class="fallback-hint">Fotografando pelo aparelho, você escaneia várias páginas seguidas do mesmo jeito: a cada foto, aparece o botão para fotografar a próxima. Se quiser liberar a câmera aqui dentro, procure a permissão de câmera nas configurações do navegador ou do aplicativo onde esta página está aberta.</p>
-        </div>
+          <div class="history-list" id="historyList"></div>
 
-        <!-- Barra do modo "várias páginas" pela câmera do aparelho:
-             aparece depois de cada foto tirada pelo botão Fotografar. -->
-        <div class="next-page-bar" id="nextPageBar" aria-live="polite">
-          <p id="nextPageText"></p>
-          <div class="fallback-actions">
-            <button class="fallback-btn primary" id="btnNextPhoto" type="button">Fotografar próxima página</button>
-            <button class="fallback-btn" id="btnFinishPhotos" type="button">Concluir</button>
+          <p class="privacy-note">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+            <span>As imagens são processadas no seu aparelho e não são enviadas para nenhum servidor.</span>
+          </p>
+        </section>
+
+        <!-- ============ Tela: Páginas e editor ============ -->
+        <section class="view" id="viewPages" aria-label="Páginas digitalizadas">
+          <h1 class="screen-title">Páginas</h1>
+          <p class="screen-sub">Toque numa página para editar: aparência, girar, ordenar e bordas manuais.</p>
+          <section class="panel" aria-label="Páginas do documento">
+            <div class="panel-head">
+              <h2>Documento</h2>
+              <span style="display:flex;align-items:center;gap:6px">
+                <span class="count-badge" id="pageCount">nenhuma página</span>
+                <button class="text-btn" id="btnClear" type="button" hidden>Limpar</button>
+              </span>
+            </div>
+            <div class="empty" id="emptyState">
+              <div class="doc-art" aria-hidden="true"></div>
+              <p>Nenhuma página ainda.<br />Toque no botão azul de escanear ou escolha uma foto na galeria.</p>
+            </div>
+            <div class="thumbs" id="thumbs"></div>
+            <div class="pages-actions">
+              <button class="btn-outline" id="btnAddPage" type="button">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                Adicionar página
+              </button>
+              <button class="btn-solid" id="btnGoExport2" type="button">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/></svg>
+                Exportar PDF
+              </button>
+            </div>
+
+            <!-- Editor da página selecionada -->
+            <div class="editor" id="editor">
+              <div id="previewWrap">
+                <div class="preview-stage">
+                  <div class="preview-box"><canvas id="previewCanvas"></canvas></div>
+                  <p class="preview-page-label" id="previewPageLabel"></p>
+                </div>
+                <p class="editor-label">APARÊNCIA</p>
+                <div class="chips" id="filterChips" role="group" aria-label="Filtro da página"></div>
+                <div class="tool-row">
+                  <button class="tool-btn" id="btnRotate" type="button">
+                    <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 3v4h-4"/></svg>
+                    Girar
+                  </button>
+                  <button class="tool-btn" id="btnEdges" type="button">
+                    <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8 8h8v8H8z"/></svg>
+                    Bordas
+                  </button>
+                  <button class="tool-btn" id="btnMoveUp" type="button" aria-label="Mover página para antes">
+                    <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+                    Antes
+                  </button>
+                  <button class="tool-btn" id="btnMoveDown" type="button" aria-label="Mover página para depois">
+                    <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+                    Depois
+                  </button>
+                  <button class="tool-btn" id="btnJpg" type="button">
+                    <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m5 17 5-4 3 3 3-2 3 3"/></svg>
+                    JPG
+                  </button>
+                  <button class="tool-btn danger" id="btnDelete" type="button">
+                    <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13"/></svg>
+                    Excluir
+                  </button>
+                </div>
+                <p class="edge-status" id="edgeStatus"><span class="dot" aria-hidden="true"></span><span id="edgeStatusText"></span></p>
+              </div>
+
+              <!-- Recorte manual em tela cheia: arrastar os cantos azuis. -->
+              <div id="edgeWrap" hidden>
+                <div class="edge-topbar">
+                  <h3 class="edge-title" id="edgeTitle">Posicione as bordas</h3>
+                  <button class="edge-cancel" id="btnEdgeCancel" type="button">Cancelar</button>
+                </div>
+                <p class="edge-subtitle" id="edgeSubtitle">Arraste os cantos azuis até as pontas do documento. As bolinhas brancas movem cada lateral inteira, e arrastar pelo meio move o contorno todo.</p>
+                <div class="edge-stage" id="edgeStage">
+                  <img id="edgeImg" alt="Foto original da página, com os cantos do documento marcados" />
+                  <div class="edge-overlay" id="edgeOverlay">
+                    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                      <path class="shade" id="edgeShade" d="" />
+                      <polygon class="outline" id="edgePoly" points="" />
+                    </svg>
+                    <span class="handle side" data-side="0" aria-hidden="true"></span>
+                    <span class="handle side" data-side="1" aria-hidden="true"></span>
+                    <span class="handle side" data-side="2" aria-hidden="true"></span>
+                    <span class="handle side" data-side="3" aria-hidden="true"></span>
+                    <span class="handle" data-corner="0" aria-hidden="true"></span>
+                    <span class="handle" data-corner="1" aria-hidden="true"></span>
+                    <span class="handle" data-corner="2" aria-hidden="true"></span>
+                    <span class="handle" data-corner="3" aria-hidden="true"></span>
+                  </div>
+                </div>
+                <p class="edge-hint">Ao aplicar, a perspectiva é corrigida e o fundo fora das bordas sai da página.</p>
+                <div class="edge-actions">
+                  <button class="tool-btn" id="btnEdgeAuto" type="button">Detectar</button>
+                  <button class="tool-btn" id="btnEdgeFull" type="button">Imagem inteira</button>
+                  <button class="tool-btn edge-apply" id="btnEdgeApply" type="button">Aplicar bordas</button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </section>
+
+        <!-- ============ Tela: Exportar ============ -->
+        <section class="view" id="viewExport" aria-label="Exportar PDF">
+          <h1 class="screen-title">Exportar PDF</h1>
+          <p class="screen-sub">Nomeie o arquivo, escolha a qualidade e baixe ou envie pelo WhatsApp.</p>
+          <section class="panel" aria-label="Gerar PDF">
+            <div class="panel-head">
+              <h2>Gerar o PDF</h2>
+              <span class="count-badge" id="pdfCount">0 páginas</span>
+            </div>
+            <div class="field">
+              <label for="pdfName">Nome do arquivo</label>
+              <input type="text" id="pdfName" autocomplete="off" placeholder="Ex.: contrato-aluguel" />
+              <p class="field-hint">Escolha o nome antes de gerar — ele vale para o download, para o histórico e para o envio pelo WhatsApp. A extensão .pdf entra sozinha.</p>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="pdfSize">Tamanho</label>
+                <select id="pdfSize">
+                  <option value="a4" selected>A4</option>
+                  <option value="carta">Carta</option>
+                  <option value="original">Original</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="pdfMargin">Margem</label>
+                <select id="pdfMargin">
+                  <option value="0">Sem margem</option>
+                  <option value="24" selected>Pequena</option>
+                  <option value="42">Média</option>
+                </select>
+              </div>
+            </div>
+            <div class="field">
+              <label for="pdfQuality">Qualidade</label>
+              <select id="pdfQuality">
+                <option value="comprimido" selected>Comprimir até 1 MB — WhatsApp e e-mail</option>
+                <option value="alta">Alta — texto nítido (arquivo maior)</option>
+                <option value="media">Média — arquivo menor</option>
+              </select>
+            </div>
+            <button class="pdf-btn" id="btnPdf" type="button" disabled>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 19h16"/></svg> Baixar PDF</button>
+            <button class="share-btn" id="btnShare" type="button">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="5" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="m8.3 10.8 7.4-4.4M8.3 13.2l7.4 4.4"/></svg>
+              Compartilhar PDF
+            </button>
+            <button class="whatsapp-btn" id="btnWhatsApp" type="button" disabled>
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z"/></svg>
+              Enviar pelo WhatsApp
+            </button>
+            <p class="pdf-result" id="pdfResult" role="status" hidden></p>
+            <!-- Aparece só se o aparelho não liberar anexar o arquivo direto. -->
+            <div class="share-fallback" id="shareFallback" aria-live="polite" hidden>
+              <p id="shareFallbackText"></p>
+              <div class="fallback-actions">
+                <button class="fallback-btn primary" id="btnShareRetry" type="button">Enviar o arquivo agora</button>
+                <button class="fallback-btn" id="btnShareDownload" type="button">Baixar o PDF de novo</button>
+                <button class="fallback-btn" id="btnShareDismiss" type="button">Fechar</button>
+              </div>
+              <p class="fallback-hint">Para anexar na mão: abra a conversa no WhatsApp, toque no clipe de anexar, escolha <strong>Documento</strong> e selecione o PDF baixado.</p>
+            </div>
+            <p class="pdf-note">Todas as páginas entram em um único PDF, na ordem mostrada na tela Páginas. Páginas deitadas giram a folha automaticamente. A qualidade padrão é <strong>Comprimir até 1 MB</strong>: a resolução e a qualidade das imagens são reduzidas sozinhas até o arquivo caber em 1 MB. Todo PDF gerado fica salvo em Documentos.</p>
+            <p class="pdf-note">Pelo WhatsApp, o PDF é <strong>sempre</strong> comprimido até 1 MB e vai anexado pelo compartilhamento do aparelho — é só escolher o WhatsApp na lista. Se este aparelho ou aplicativo não liberar anexar direto daqui, o PDF (já comprimido) é baixado para você anexar na conversa pelo clipe &gt; Documento. Nenhuma mensagem de texto é enviada sem o arquivo.</p>
+          </section>
+        </section>
+
+        <!-- ============ Tela: Ferramentas ============ -->
+        <section class="view" id="viewTools" aria-label="Ferramentas">
+          <h1 class="screen-title">Ferramentas</h1>
+          <p class="screen-sub">Ajustes do escaneamento e dicas para a página sair legível.</p>
+
+          <div class="edges-mode">
+            <div>
+              <span class="t" id="edgesModeLabel">Bordas do documento</span>
+              <p id="edgesModeHint">Manual: depois de cada foto, você arrasta os cantos e as laterais até as pontas do papel.</p>
+            </div>
+            <div class="segmented" role="group" aria-labelledby="edgesModeLabel">
+              <button id="btnModeManual" type="button" aria-pressed="true">Manual</button>
+              <button id="btnModeAuto" type="button" aria-pressed="false">Automática</button>
+            </div>
           </div>
-        </div>
-      </section>
 
-      <!-- Região 2: câmera embutida. O <video> mostra a prévia; o SVG por
-           cima desenha o contorno do documento detectado ao vivo. -->
+          <section class="panel tips" aria-label="Dicas para uma boa digitalização">
+            <div class="panel-head"><h2>Para sair legível</h2></div>
+            <ol>
+              <li>Apoie o documento numa superfície plana e de cor diferente do papel — assim fica fácil enxergar as pontas na hora de posicionar as bordas.</li>
+              <li>Evite sombra do celular sobre o papel — luz de janela de lado funciona bem.</li>
+              <li>Segure o celular bem de frente e preencha o quadro. Depois da foto, arraste os cantos azuis até as pontas do papel e toque em <strong>Aplicar bordas</strong>.</li>
+              <li>As páginas entram no padrão <strong>Original</strong>, sem filtro. Se precisar, troque a aparência no editor — para texto, o filtro <strong>Documento</strong> clareia o papel e reforça as letras.</li>
+            </ol>
+          </section>
+
+          <p class="privacy-note">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+            <span>Sem conta, sem assinatura e sem marca d'água: tudo é processado no seu aparelho e nada é enviado para servidor algum.</span>
+          </p>
+        </section>
+      </main>
+
+      <!-- Câmera embutida em tela cheia: prévia, contorno ao vivo,
+           modos de bordas e botão de captura, como no app de referência. -->
       <section class="camera" id="camera" aria-label="Câmera">
         <div class="cam-stage">
           <video id="video" playsinline autoplay muted></video>
@@ -580,6 +813,10 @@
           <div class="cam-guide" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
           <div class="cam-hint" id="camHint">Enquadre o documento — depois você posiciona as bordas</div>
           <div class="cam-flash" id="camFlash"></div>
+        </div>
+        <div class="cam-modes" role="group" aria-label="Modo das bordas">
+          <button id="camModeManual" type="button" aria-pressed="true">Bordas manuais</button>
+          <button id="camModeAuto" type="button" aria-pressed="false">Automático</button>
         </div>
         <div class="cam-bar">
           <div class="cam-side">
@@ -599,188 +836,41 @@
           </div>
         </div>
         <div class="cam-bar" style="padding-top:0">
-          <span style="font-size:0.88rem;opacity:0.85">Toque no botão verde a cada página.</span>
+          <span class="cam-footnote">Toque no botão azul a cada página.</span>
           <button class="done-btn" id="btnDoneCam" type="button">Concluir</button>
         </div>
       </section>
 
-      <div class="work">
-        <div>
-          <!-- Região 3: páginas digitalizadas e editor da página selecionada. -->
-          <section class="panel" aria-label="Páginas digitalizadas">
-            <div class="panel-head">
-              <h2>Páginas</h2>
-              <span style="display:flex;align-items:center;gap:6px">
-                <span class="count-badge" id="pageCount">nenhuma página</span>
-                <button class="text-btn" id="btnClear" type="button" hidden>Limpar</button>
-              </span>
-            </div>
-            <div class="empty" id="emptyState">
-              <div class="doc-art" aria-hidden="true"></div>
-              <p>Nenhuma página ainda.<br />Abra a câmera ou escolha uma foto para começar.</p>
-            </div>
-            <div class="thumbs" id="thumbs"></div>
+      <!-- Faixa de erro/orientação (fixa, visível em qualquer tela). -->
+      <div class="status" id="status" role="alert"></div>
 
-            <!-- Editor -->
-            <div class="editor" id="editor">
-              <div id="previewWrap">
-                <div class="preview-box"><canvas id="previewCanvas"></canvas></div>
-                <p class="editor-label">APARÊNCIA DA PÁGINA</p>
-                <div class="chips" id="filterChips" role="group" aria-label="Filtro da página"></div>
-                <div class="tool-row">
-                  <button class="tool-btn" id="btnRotate" type="button">
-                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 3v4h-4"/></svg>
-                    Girar
-                  </button>
-                  <button class="tool-btn" id="btnEdges" type="button">
-                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8 8h8v8H8z"/></svg>
-                    Bordas manuais
-                  </button>
-                  <button class="tool-btn" id="btnMoveUp" type="button" aria-label="Mover página para antes">
-                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
-                    Antes
-                  </button>
-                  <button class="tool-btn" id="btnMoveDown" type="button" aria-label="Mover página para depois">
-                    Depois
-                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
-                  </button>
-                  <button class="tool-btn" id="btnJpg" type="button">
-                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 19h16"/></svg>
-                    Baixar JPG
-                  </button>
-                  <button class="tool-btn danger" id="btnDelete" type="button">
-                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13"/></svg>
-                    Excluir
-                  </button>
-                </div>
-                <p class="edge-status" id="edgeStatus"><span class="dot" aria-hidden="true"></span><span id="edgeStatusText"></span></p>
-              </div>
-
-              <div id="edgeWrap" hidden>
-                <h3 class="edge-title" id="edgeTitle">Posicione as bordas</h3>
-                <p class="edge-hint" id="edgeSubtitle" style="margin:0 2px 12px">Arraste os cantos amarelos até as pontas do documento. As bolinhas brancas movem cada lateral inteira, e arrastar pelo meio move o contorno todo.</p>
-                <div class="edge-stage" id="edgeStage">
-                  <img id="edgeImg" alt="Foto original da página, com os cantos do documento marcados" />
-                  <div class="edge-overlay" id="edgeOverlay">
-                    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-                      <path class="shade" id="edgeShade" d="" />
-                      <polygon class="outline" id="edgePoly" points="" />
-                    </svg>
-                    <span class="handle side" data-side="0" aria-hidden="true"></span>
-                    <span class="handle side" data-side="1" aria-hidden="true"></span>
-                    <span class="handle side" data-side="2" aria-hidden="true"></span>
-                    <span class="handle side" data-side="3" aria-hidden="true"></span>
-                    <span class="handle" data-corner="0" aria-hidden="true"></span>
-                    <span class="handle" data-corner="1" aria-hidden="true"></span>
-                    <span class="handle" data-corner="2" aria-hidden="true"></span>
-                    <span class="handle" data-corner="3" aria-hidden="true"></span>
-                  </div>
-                </div>
-                <p class="edge-hint">Ao aplicar, a perspectiva é corrigida e o fundo fora das bordas sai da página. Se a sugestão inicial estiver longe, toque em Detectar automaticamente ou arraste do zero.</p>
-                <div class="tool-row">
-                  <button class="tool-btn edge-apply" id="btnEdgeApply" type="button">Aplicar bordas</button>
-                  <button class="tool-btn" id="btnEdgeAuto" type="button">Detectar automaticamente</button>
-                  <button class="tool-btn" id="btnEdgeFull" type="button">Imagem inteira</button>
-                  <button class="tool-btn" id="btnEdgeCancel" type="button">Cancelar</button>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <!-- Região 4: dicas de uso (texto fixo, sem lógica). -->
-          <section class="panel tips" aria-label="Dicas para uma boa digitalização">
-            <div class="panel-head"><h2>Para sair legível</h2></div>
-            <ol>
-              <li>Apoie o documento numa superfície plana e de cor diferente do papel — assim fica fácil enxergar as pontas na hora de posicionar as bordas.</li>
-              <li>Evite sombra do celular sobre o papel — luz de janela de lado funciona bem.</li>
-              <li>Segure o celular bem de frente e preencha o quadro. Depois da foto, arraste os cantos amarelos até as pontas do papel e toque em <strong>Aplicar bordas</strong>.</li>
-              <li>As páginas entram no padrão <strong>Original</strong>, sem filtro. Se precisar, troque a aparência no editor — para texto, o filtro <strong>Documento</strong> clareia o papel e reforça as letras.</li>
-            </ol>
-          </section>
-        </div>
-
-        <!-- Região 5: opções e botões de gerar/compartilhar o PDF. -->
-        <section class="panel pdf-panel" aria-label="Gerar PDF">
-          <div class="panel-head">
-            <h2>Gerar o PDF</h2>
-            <span class="count-badge" id="pdfCount">0 páginas</span>
-          </div>
-          <div class="field">
-            <label for="pdfName">Nome do arquivo</label>
-            <input type="text" id="pdfName" autocomplete="off" placeholder="Ex.: contrato-aluguel" />
-            <p class="field-hint">Escolha o nome antes de gerar — ele vale para o download, para o histórico e para o envio pelo WhatsApp. A extensão .pdf entra sozinha.</p>
-          </div>
-          <div class="field-row">
-            <div class="field">
-              <label for="pdfSize">Tamanho</label>
-              <select id="pdfSize">
-                <option value="a4" selected>A4</option>
-                <option value="carta">Carta</option>
-                <option value="original">Original</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="pdfMargin">Margem</label>
-              <select id="pdfMargin">
-                <option value="0">Sem margem</option>
-                <option value="24" selected>Pequena</option>
-                <option value="42">Média</option>
-              </select>
-            </div>
-          </div>
-          <div class="field">
-            <label for="pdfQuality">Qualidade</label>
-            <select id="pdfQuality">
-              <option value="comprimido" selected>Comprimir até 1 MB — WhatsApp e e-mail</option>
-              <option value="alta">Alta — texto nítido (arquivo maior)</option>
-              <option value="media">Média — arquivo menor</option>
-            </select>
-          </div>
-          <button class="pdf-btn" id="btnPdf" type="button" disabled>
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/></svg>
-            Baixar PDF
+      <!-- Barra de navegação inferior com botão central de escanear. -->
+      <nav class="bottom-nav" aria-label="Navegação do aplicativo">
+        <button class="nav-btn active" type="button" data-nav="home" aria-current="page">
+          <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/><path d="M10 13h5M10 16.5h5"/></svg>
+          Documentos
+        </button>
+        <button class="nav-btn" type="button" data-nav="pages">
+          <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>
+          Páginas
+          <span class="nav-badge" id="navPageBadge" aria-hidden="true" hidden>0</span>
+        </button>
+        <span class="fab-wrap">
+          <button class="fab" id="btnFabScan" type="button" aria-label="Escanear com a câmera">
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h3l2-3h8l2 3h3v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg>
           </button>
-          <button class="share-btn" id="btnShare" type="button">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="5" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="m8.3 10.8 7.4-4.4M8.3 13.2l7.4 4.4"/></svg>
-            Compartilhar PDF
-          </button>
-          <button class="whatsapp-btn" id="btnWhatsApp" type="button" disabled>
-            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z"/></svg>
-            Enviar pelo WhatsApp
-          </button>
-          <p class="pdf-result" id="pdfResult" role="status" hidden></p>
-          <!-- Aparece só se o aparelho/aplicativo não liberar anexar o
-               arquivo direto daqui. Nada de mensagem de texto sem o PDF:
-               o arquivo é baixado e a pessoa anexa na conversa. -->
-          <div class="share-fallback" id="shareFallback" aria-live="polite" hidden>
-            <p id="shareFallbackText"></p>
-            <div class="fallback-actions">
-              <button class="fallback-btn primary" id="btnShareRetry" type="button">Enviar o arquivo agora</button>
-              <button class="fallback-btn" id="btnShareDownload" type="button">Baixar o PDF de novo</button>
-              <button class="fallback-btn" id="btnShareDismiss" type="button">Fechar</button>
-            </div>
-            <p class="fallback-hint">Para anexar na mão: abra a conversa no WhatsApp, toque no clipe de anexar, escolha <strong>Documento</strong> e selecione o PDF baixado.</p>
-          </div>
-          <p class="pdf-note">Todas as páginas entram em um único PDF, na ordem mostrada ao lado. Páginas deitadas giram a folha automaticamente. A qualidade padrão é <strong>Comprimir até 1 MB</strong>: a resolução e a qualidade das imagens são reduzidas sozinhas até o arquivo caber em 1 MB. Todo PDF gerado fica salvo no histórico abaixo.</p>
-          <p class="pdf-note">Pelo WhatsApp, o PDF é <strong>sempre</strong> comprimido até 1 MB e vai anexado pelo compartilhamento do aparelho — é só escolher o WhatsApp na lista. Se este aparelho ou aplicativo não liberar anexar direto daqui, o PDF (já comprimido) é baixado para você anexar na conversa pelo clipe &gt; Documento. Nenhuma mensagem de texto é enviada sem o arquivo.</p>
-        </section>
-      </div>
-
-      <!-- Região 6: histórico de PDFs gerados. Cada geração salva o arquivo
-           aqui automaticamente (em memória, no próprio aparelho), para
-           baixar, compartilhar ou enviar pelo WhatsApp depois. -->
-      <section class="panel history-panel" aria-label="PDFs gerados">
-        <div class="panel-head">
-          <h2>PDFs gerados</h2>
-          <span class="count-badge" id="historyCount">nenhum PDF</span>
-        </div>
-        <p class="history-note">Todo PDF que você gerar fica salvo aqui automaticamente, com nome e tamanho, para baixar ou enviar depois. Os arquivos ficam guardados neste aparelho enquanto esta página estiver aberta — baixe os que quiser manter.</p>
-        <div class="empty" id="historyEmpty">
-          <p>Nenhum PDF gerado ainda.<br />Digitalize as páginas e gere o primeiro PDF acima.</p>
-        </div>
-        <div class="history-list" id="historyList"></div>
-      </section>
-    </main>
+          <span class="fab-label">Escanear</span>
+        </span>
+        <button class="nav-btn" type="button" data-nav="export">
+          <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4m0 0 4 4m-4-4L8 8"/><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>
+          Exportar
+        </button>
+        <button class="nav-btn" type="button" data-nav="tools">
+          <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3 1a7 7 0 0 0-2-1.2L14.2 3h-4l-.4 2.7a7 7 0 0 0-2 1.2l-2.3-1-2 3.4 2 1.5A7 7 0 0 0 5.4 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-1a7 7 0 0 0 2 1.2l.4 2.7h4l.4-2.7a7 7 0 0 0 2-1.2l2.3 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/></svg>
+          Ferramentas
+        </button>
+      </nav>
+    </div>
 
     <!-- Aviso flutuante; aria-live faz leitores de tela anunciarem a mensagem. -->
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -951,6 +1041,9 @@
         /** Próximo id do histórico; só cresce, nunca reaproveita número. */
         let nextPdfId = 1;
 
+        /** Tela atual da barra de navegação: home, pages, export ou tools. */
+        let currentView = "home";
+
         /* Estado da câmera embutida. */
         let stream = null;               // MediaStream ativo, ou null se fechada
         let facing = "environment";      // "environment" = traseira, "user" = frontal
@@ -984,6 +1077,27 @@
           if (msg) { s.textContent = msg; s.classList.add("show"); }
           else { s.textContent = ""; s.classList.remove("show"); }
         }
+        /**
+         * Troca a tela visível (Documentos, Páginas, Exportar, Ferramentas),
+         * como as abas da barra inferior do app de referência. A câmera e o
+         * recorte manual são camadas em tela cheia por cima das telas.
+         * @param {string} name - "home", "pages", "export" ou "tools".
+         */
+        function showView(name) {
+          currentView = name;
+          const views = { home: "viewHome", pages: "viewPages", export: "viewExport", tools: "viewTools" };
+          Object.keys(views).forEach(function (key) {
+            elementById(views[key]).classList.toggle("active", key === name);
+          });
+          document.querySelectorAll("[data-nav]").forEach(function (btn) {
+            const active = btn.getAttribute("data-nav") === name;
+            btn.classList.toggle("active", active);
+            if (active) btn.setAttribute("aria-current", "page");
+            else btn.removeAttribute("aria-current");
+          });
+          window.scrollTo(0, 0);
+        }
+
         /**
          * @returns {?ScannedPage} A página aberta no editor, ou null.
          */
@@ -2091,6 +2205,24 @@
           elementById("btnPdf").disabled = n === 0;
           elementById("btnShare").disabled = n === 0;
           elementById("btnWhatsApp").disabled = n === 0;
+          elementById("appbarCount").textContent = n + " pág.";
+          const navBadge = elementById("navPageBadge");
+          navBadge.hidden = n === 0;
+          navBadge.textContent = n;
+          elementById("homePageCount").textContent =
+            n === 0 ? "Nenhuma página ainda" : n === 1 ? "Documento com 1 página" : "Documento com " + n + " páginas";
+          elementById("homeDocHint").textContent = n === 0
+            ? "Toque em Escanear ou no botão azul abaixo para digitalizar a primeira página."
+            : "Toque para revisar, editar as bordas e a aparência de cada página.";
+          const homeThumbWrap = elementById("homeThumbWrap");
+          if (n) {
+            let homeImg = homeThumbWrap.querySelector("img");
+            if (!homeImg) { homeImg = document.createElement("img"); homeImg.alt = ""; homeThumbWrap.appendChild(homeImg); }
+            homeImg.src = pages[pages.length - 1].thumb;
+          } else {
+            const oldImg = homeThumbWrap.querySelector("img");
+            if (oldImg) oldImg.remove();
+          }
 
           let box = elementById("thumbs");
           box.innerHTML = "";
@@ -2137,14 +2269,24 @@
           pc.width = preview.width; pc.height = preview.height;
           pc.getContext("2d").drawImage(preview, 0, 0);
 
+          elementById("previewPageLabel").textContent =
+            "Página " + (pages.indexOf(page) + 1) + " de " + pages.length;
+
+          // Faixa de aparências com miniatura de cada filtro, como no app
+          // de referência: a pessoa vê o efeito antes de tocar.
           let chips = elementById("filterChips");
           chips.innerHTML = "";
+          const currentFilter = page.filter;
           PAGE_FILTERS.forEach(function (f) {
             let c = document.createElement("button");
             c.type = "button";
             c.className = "chip";
-            c.textContent = f.label;
-            c.setAttribute("aria-pressed", page.filter === f.id ? "true" : "false");
+            c.setAttribute("aria-pressed", currentFilter === f.id ? "true" : "false");
+            page.filter = f.id;
+            c.appendChild(renderProcessedPage(page, 150));
+            const label = document.createElement("span");
+            label.textContent = f.label;
+            c.appendChild(label);
             c.addEventListener("click", function () {
               page.filter = f.id;
               refreshPageThumbnail(page);
@@ -2152,6 +2294,7 @@
             });
             chips.appendChild(c);
           });
+          page.filter = currentFilter;
 
           let idx = pages.indexOf(page);
           elementById("btnMoveUp").disabled = idx <= 0;
@@ -2170,6 +2313,7 @@
          * Rola a tela até o editor, se ele estiver visível.
          */
         function scrollToEditor() {
+          showView("pages");
           let ed = elementById("editor");
           if (ed.classList.contains("open")) {
             ed.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -2277,7 +2421,6 @@
           try { await video.play(); } catch (e) { /* autoplay mudo costuma funcionar */ }
           updateTorchButton();
           startLiveDetection();
-          elementById("camera").scrollIntoView({ behavior: "smooth", block: "start" });
         }
         /**
          * Mostra o painel de plano B quando a câmera embutida não abre:
@@ -2286,6 +2429,7 @@
          * @param {string} msg - Explicação amigável do que aconteceu.
          */
         function handleCameraUnavailable(msg) {
+          showView("home");
           showStatus("");
           elementById("cameraFallbackText").textContent = msg;
           let panel = elementById("cameraFallback");
@@ -2307,6 +2451,7 @@
          *   principal da barra.
          */
         function showNextPageBar(action) {
+          showView("home");
           nextPageAction = action === "camera" ? "camera" : "native";
           let n = pages.length;
           elementById("nextPageText").textContent =
@@ -2440,8 +2585,8 @@
           stage.classList.add("has-quad");
           hint.classList.add("detected");
           hint.textContent = edgesMode === "manual"
-            ? "Documento enquadrado — toque no botão verde e posicione as bordas"
-            : "Documento detectado — toque no botão verde";
+            ? "Documento enquadrado — toque no botão azul e posicione as bordas"
+            : "Documento detectado — toque no botão azul";
         }
 
         /* ----- Eventos: câmera e captura ----- */
@@ -2469,6 +2614,7 @@
         elementById("btnDoneCam").addEventListener("click", function () {
           stopCamera();
           if (pages.length) scrollToEditor();
+          else showView("home");
         });
         elementById("btnSwitch").addEventListener("click", function () {
           facing = facing === "environment" ? "user" : "environment";
@@ -2676,18 +2822,23 @@
           elementById("edgeSubtitle").textContent =
             (page.quad
               ? "O contorno já vem sugerido: confira cada canto e arraste o que estiver fora do papel. "
-              : "Arraste os cantos amarelos até as pontas do documento. ") +
+              : "Arraste os cantos azuis até as pontas do documento. ") +
             "As bolinhas brancas movem cada lateral inteira, e arrastar pelo meio move o contorno todo." +
             (pendingManualPageIds.length
               ? " Depois desta, " + (pendingManualPageIds.length === 1
                   ? "falta 1 página para ajustar."
                   : "faltam " + pendingManualPageIds.length + " páginas para ajustar.")
               : "");
+          showView("pages");
           elementById("previewWrap").hidden = true;
           elementById("edgeWrap").hidden = false;
+          document.body.classList.add("edge-editing");
           let img = elementById("edgeImg");
           img.onload = drawEdgeOverlay;
           img.src = page.origSrc;
+          // A tela de recorte é de tela cheia: redesenha depois que o
+          // navegador calcular o tamanho final da foto.
+          requestAnimationFrame(drawEdgeOverlay);
           if (img.complete && img.naturalWidth) drawEdgeOverlay();
         }
         /**
@@ -2698,6 +2849,7 @@
           edgeQuad = null;
           elementById("edgeWrap").hidden = true;
           elementById("previewWrap").hidden = false;
+          document.body.classList.remove("edge-editing");
         }
         /**
          * Coloca páginas recém-adicionadas na fila do ajuste manual e já
@@ -2730,7 +2882,6 @@
             selectedId = page.id;
             renderInterface();
             enterEdgeEditing();
-            elementById("edgeWrap").scrollIntoView({ behavior: "smooth", block: "start" });
             return;
           }
           manualFlowActive = false;
@@ -2755,12 +2906,16 @@
           edgesMode = mode === "auto" ? "auto" : "manual";
           elementById("btnModeManual").setAttribute("aria-pressed", edgesMode === "manual" ? "true" : "false");
           elementById("btnModeAuto").setAttribute("aria-pressed", edgesMode === "auto" ? "true" : "false");
+          elementById("camModeManual").setAttribute("aria-pressed", edgesMode === "manual" ? "true" : "false");
+          elementById("camModeAuto").setAttribute("aria-pressed", edgesMode === "auto" ? "true" : "false");
           elementById("edgesModeHint").textContent = edgesMode === "manual"
             ? "Manual: depois de cada foto, você arrasta os cantos e as laterais até as pontas do papel."
             : "Automática: as bordas são detectadas e aplicadas sozinhas. Dá para corrigir depois em Bordas manuais.";
         }
         elementById("btnModeManual").addEventListener("click", function () { setEdgesMode("manual"); });
         elementById("btnModeAuto").addEventListener("click", function () { setEdgesMode("auto"); });
+        elementById("camModeManual").addEventListener("click", function () { setEdgesMode("manual"); });
+        elementById("camModeAuto").addEventListener("click", function () { setEdgesMode("auto"); });
 
         elementById("btnEdges").addEventListener("click", enterEdgeEditing);
         elementById("btnEdgeCancel").addEventListener("click", function () {
@@ -3279,6 +3434,7 @@
               : "");
           // Sem Web Share API não há o que tentar de novo: some o botão.
           elementById("btnShareRetry").hidden = !(navigator.share && file);
+          showView("export");
           const panel = elementById("shareFallback");
           panel.hidden = false;
           panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -3368,6 +3524,13 @@
           generatedPdfs.forEach(function (record) {
             const item = document.createElement("article");
             item.className = "history-item";
+            const icon = document.createElement("span");
+            icon.className = "pdf-icon";
+            icon.setAttribute("aria-hidden", "true");
+            icon.textContent = "PDF";
+            item.appendChild(icon);
+            const body = document.createElement("div");
+            body.className = "history-body";
 
             const info = document.createElement("div");
             info.className = "history-info";
@@ -3411,8 +3574,9 @@
                 showToast("PDF removido do histórico");
               }));
 
-            item.appendChild(info);
-            item.appendChild(actions);
+            body.appendChild(info);
+            body.appendChild(actions);
+            item.appendChild(body);
             list.appendChild(item);
           });
         }
@@ -3546,6 +3710,16 @@
           renderInterface();
           renderGeneratedPdfHistory();
         }
+
+        /* ----- Navegação inferior e atalhos entre telas ----- */
+        document.querySelectorAll("[data-nav]").forEach(function (btn) {
+          btn.addEventListener("click", function () { showView(btn.getAttribute("data-nav")); });
+        });
+        elementById("btnFabScan").addEventListener("click", startCamera);
+        elementById("btnAddPage").addEventListener("click", startCamera);
+        elementById("btnGoPages").addEventListener("click", function () { showView("pages"); });
+        elementById("btnGoExport").addEventListener("click", function () { showView("export"); });
+        elementById("btnGoExport2").addEventListener("click", function () { showView("export"); });
 
         initializeApplication();
       })();
