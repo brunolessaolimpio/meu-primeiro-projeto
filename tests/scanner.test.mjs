@@ -21,12 +21,24 @@ import test from "node:test";
 
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 
-/** Extrai o conteúdo de todas as tags <script> sem src (código da página). */
+/**
+ * Extrai o conteúdo das tags <script> de JavaScript sem src (código da
+ * página). Blocos de dados, como o JSON-LD de SEO
+ * (<script type="application/ld+json">), não são JavaScript e ficam fora.
+ */
 function extractInlineScripts(source) {
   const scripts = [];
-  const pattern = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi;
+  const pattern = /<script([^>]*)>([\s\S]*?)<\/script>/gi;
   for (const match of source.matchAll(pattern)) {
-    scripts.push(match[1]);
+    const attributes = match[1];
+    if (/\bsrc=/.test(attributes)) continue;
+    const type = attributes.match(/\btype="([^"]+)"/i)?.[1]?.toLowerCase();
+    const isJavaScript =
+      type === undefined ||
+      type === "text/javascript" ||
+      type === "application/javascript" ||
+      type === "module";
+    if (isJavaScript) scripts.push(match[2]);
   }
   return scripts;
 }
