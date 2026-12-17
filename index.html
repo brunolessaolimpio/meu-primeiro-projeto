@@ -15,7 +15,12 @@
   sem rolagem da página, abas com gesto de deslizar, botão voltar do
   Android respeitado, vibração leve nos toques principais, tela de
   abertura e instalação na tela inicial (manifesto + ícones em assets/).
-  No computador, ele aparece dentro de uma moldura de celular.
+  A captura é contínua: salvou as bordas de uma página, a próxima captura
+  já abre sozinha (câmera embutida, câmera do aparelho ou busca de
+  arquivos) e a pessoa só sai do fluxo quando toca em Concluir — que
+  mostra a prévia de como o documento final vai ficar, folha por folha,
+  antes de gerar o PDF. No computador, há botão para buscar arquivos,
+  arrastar e soltar imagens e colar com Ctrl+V, do mesmo jeito.
   nenhuma imagem para servidor algum. O PDF pode ser nomeado antes de gerar,
   comprimido para no máximo 1 MB, enviado pelo WhatsApp e fica salvo num
   tela “Meus arquivos”, acessível por um botão na tela inicial,
@@ -148,6 +153,16 @@
           border: 1px solid #2c364c; border-radius: 40px;
           box-shadow: 0 34px 90px rgba(0, 0, 0, 0.65), 0 0 0 10px #11151f, 0 0 0 11px #2c364c;
         }
+      }
+      /* No computador a tela alarga: buscar arquivos, arrastar imagens e
+         conferir a prévia final pedem mais espaço que a moldura de celular. */
+      @media (min-width: 1024px) and (min-height: 700px) {
+        .app { width: min(880px, calc(100vw - 56px)); border-radius: 30px; }
+        main { padding: 24px 30px 56px; }
+        .view { max-width: 800px; margin: 0 auto; }
+        .thumbs { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); }
+        .quick-btn { min-height: 118px; }
+        .preview-box canvas { max-height: 58vh; }
       }
       /* Tela de abertura, como a dos aplicativos: some sozinha. */
       .splash {
@@ -324,6 +339,108 @@
       }
       .files-link-btn:active { transform: scale(0.99); }
 
+      /* Botão de buscar arquivos no computador (mesmo fluxo do celular). */
+      .computer-entry {
+        width: 100%; display: flex; align-items: center; gap: 14px; text-align: left;
+        margin-top: 12px; padding: 15px 16px;
+        background: var(--surface); border: 1.5px dashed rgba(43, 140, 255, 0.6);
+        border-radius: var(--radius); box-shadow: var(--shadow);
+      }
+      .computer-entry:active { transform: scale(0.99); }
+      .computer-entry-icon {
+        width: 52px; height: 52px; flex: 0 0 auto; border-radius: 15px;
+        background: var(--surface-3); color: #8fc2ff;
+        display: flex; align-items: center; justify-content: center;
+      }
+      .computer-entry-info { flex: 1; min-width: 0; }
+      .computer-entry-info strong { display: block; font-size: 1.02rem; }
+      .computer-entry-info span { display: block; color: var(--muted); font-size: 0.87rem; margin-top: 3px; line-height: 1.4; }
+
+      /* Folha de continuidade: aparece se a próxima captura não abrir
+         sozinha (ex.: a pessoa cancelou a câmera/arquivos) — sem sair
+         do fluxo, ela escolhe continuar ou concluir e ver a prévia. */
+      .continue-sheet {
+        position: absolute; inset: 0; z-index: 88; display: none;
+        align-items: flex-end; justify-content: center;
+        background: rgba(3, 5, 9, 0.62); backdrop-filter: blur(3px);
+      }
+      .continue-sheet.show { display: flex; }
+      .continue-card {
+        width: 100%; max-width: 560px; background: var(--surface);
+        border-top: 1px solid var(--line); border-radius: 24px 24px 0 0;
+        padding: 20px 18px calc(18px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+        box-shadow: 0 -18px 44px rgba(0, 0, 0, 0.5);
+        animation: sheetUp 0.24s ease both;
+      }
+      @keyframes sheetUp { from { transform: translateY(34px); opacity: 0.4; } to { transform: none; opacity: 1; } }
+      .continue-card h2 { margin: 0 0 6px; font-size: 1.18rem; }
+      .continue-card p { margin: 0; color: var(--muted); line-height: 1.5; font-size: 0.94rem; }
+      .continue-actions { display: grid; gap: 10px; margin-top: 16px; }
+      .continue-actions .fallback-btn { width: 100%; }
+      .continue-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+      @media (max-width: 420px) { .continue-row { grid-template-columns: 1fr; } }
+
+      /* ----- Prévia do documento final (folha por folha, como no PDF) ----- */
+      #finalPreview[hidden] { display: none; }
+      #finalPreview {
+        position: absolute; inset: 0; z-index: 86; background: #070a10;
+        display: flex; flex-direction: column;
+        padding-top: env(safe-area-inset-top, 0px);
+      }
+      .final-topbar { display: flex; align-items: center; gap: 10px; padding: 14px 16px 4px; }
+      .final-title { margin: 0; font-size: 1.12rem; flex: 1; min-width: 0; }
+      .final-subtitle { color: var(--muted); font-size: 0.88rem; line-height: 1.45; margin: 0; padding: 0 16px 10px; overflow-wrap: anywhere; }
+      .final-scroll {
+        flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+        padding: 8px 18px 22px; scrollbar-width: none;
+      }
+      .final-scroll::-webkit-scrollbar { display: none; }
+      .final-sheet-wrap { margin: 0 auto 20px; max-width: 560px; }
+      .final-sheet {
+        position: relative; width: 100%; padding: 0; border: 0; display: block;
+        background: #ffffff; border-radius: 4px; overflow: hidden;
+        box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+      }
+      .final-sheet img { position: absolute; display: block; }
+      .final-sheet-caption { color: var(--muted); font-size: 0.85rem; text-align: center; margin: 9px 0 0; }
+      .final-actions {
+        display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+        padding: 12px 16px calc(16px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+        background: rgba(13, 17, 26, 0.97); border-top: 1px solid var(--line);
+      }
+      .final-actions button {
+        min-height: 54px; border-radius: 14px; font-weight: 700; font-size: 0.95rem;
+        display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 10px;
+      }
+      /* Prévia embutida na tela Exportar (miniatura das folhas). */
+      .export-preview { margin: 4px 0 18px; }
+      .export-preview-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+      .export-preview-head strong { font-size: 0.98rem; }
+      .export-preview-head button {
+        min-height: 42px; padding: 0 14px; border-radius: 999px; font-weight: 700; font-size: 0.88rem;
+        border: 1.5px solid var(--accent); background: transparent; color: #8fc2ff;
+      }
+      .export-preview-sheets {
+        display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px; padding: 4px 2px 6px;
+      }
+      @media (min-width: 760px) {
+        .export-preview-sheets { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      }
+      .export-preview-sheets .final-sheet-wrap { margin: 0; width: 100%; }
+      .export-preview-empty { color: var(--muted); font-size: 0.92rem; line-height: 1.5; margin: 0; }
+
+      /* Arrastar e soltar imagens no computador. */
+      .drop-overlay {
+        position: absolute; inset: 14px; z-index: 95; display: none;
+        align-items: center; justify-content: center; text-align: center;
+        border: 3px dashed var(--accent); border-radius: 24px;
+        background: rgba(8, 14, 26, 0.88); color: var(--ink);
+        font-size: 1.15rem; font-weight: 800; line-height: 1.45; padding: 24px;
+        pointer-events: none;
+      }
+      .drop-overlay.show { display: flex; }
+
       /* ----- Painéis genéricos ----- */
       .panel {
         background: var(--surface); border: 1px solid var(--line);
@@ -356,14 +473,14 @@
         box-shadow: var(--shadow);
       }
       .status.show { display: block; }
-      .camera-fallback, .next-page-bar, .share-fallback {
+      .camera-fallback, .share-fallback {
         display: none; margin: 16px 0 0; padding: 16px; border-radius: 16px; line-height: 1.5;
         background: var(--surface); border: 1.5px solid var(--amber); box-shadow: var(--shadow);
       }
-      .camera-fallback.show, .next-page-bar.show { display: block; }
+      .camera-fallback.show { display: block; }
       .share-fallback { display: block; }
       .share-fallback[hidden] { display: none; }
-      .camera-fallback p, .next-page-bar p, .share-fallback p { margin: 0; font-size: 0.96rem; }
+      .camera-fallback p, .share-fallback p { margin: 0; font-size: 0.96rem; }
       .fallback-hint { color: var(--muted); font-size: 0.87rem; margin-top: 10px !important; }
       .fallback-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
       .fallback-btn {
@@ -415,11 +532,12 @@
       .thumb .meta { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 7px 9px; font-size: 0.76rem; color: var(--muted); }
       .thumb .num { font-weight: 700; color: var(--ink); }
       .thumb.selected { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(43, 140, 255, 0.5); }
-      .pages-actions { display: flex; gap: 10px; margin-top: 16px; }
+      .pages-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
       .pages-actions button {
-        flex: 1; min-height: 54px; border-radius: 14px; font-weight: 700; font-size: 0.98rem;
-        display: flex; align-items: center; justify-content: center; gap: 9px;
+        min-height: 54px; border-radius: 14px; font-weight: 700; font-size: 0.96rem;
+        display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 10px;
       }
+      @media (min-width: 760px) { .pages-actions { grid-template-columns: repeat(4, 1fr); } }
       .btn-outline { border: 1.5px solid var(--accent); background: transparent; color: #8fc2ff; }
       .btn-solid { border: 0; background: var(--accent); color: #fff; }
 
@@ -495,10 +613,13 @@
       }
       .edge-hint { color: var(--muted); font-size: 0.85rem; margin: 0; padding: 10px 16px 0; line-height: 1.45; }
       .edge-actions {
-        display: flex; gap: 10px; padding: 14px 16px calc(16px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+        display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+        padding: 14px 16px calc(16px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
       }
-      .edge-actions .tool-btn { flex: 1; flex-direction: row; min-height: 56px; font-size: 0.92rem; border-radius: 14px; }
-      .edge-apply { background: var(--accent) !important; color: #fff !important; border-color: var(--accent) !important; font-weight: 800; flex: 1.4 !important; }
+      .edge-actions .tool-btn { flex-direction: row; min-height: 56px; font-size: 0.92rem; border-radius: 14px; padding: 6px 10px; line-height: 1.25; }
+      .edge-apply { background: var(--accent) !important; color: #fff !important; border-color: var(--accent) !important; font-weight: 800; }
+      .edge-finish { border-color: rgba(255, 255, 255, 0.45) !important; color: #fff !important; font-weight: 700; }
+      .edge-finish[hidden] { display: none; }
 
       /* ----- Câmera em tela cheia ----- */
       .camera { display: none; }
@@ -555,6 +676,11 @@
       .shutter:active { transform: scale(0.94); }
       .cam-count { font-size: 0.85rem; font-weight: 700; background: rgba(255, 255, 255, 0.14); border-radius: 999px; padding: 8px 12px; white-space: nowrap; }
       .done-btn { min-height: 50px; padding: 0 20px; border-radius: 999px; border: 0; background: #fff; color: #0b0e14; font-weight: 800; }
+      .cam-files-btn {
+        min-height: 50px; padding: 0 16px; border-radius: 999px; font-weight: 700; white-space: nowrap;
+        border: 1.5px solid rgba(255, 255, 255, 0.45); background: transparent; color: #fff;
+      }
+      .cam-actions { display: flex; gap: 10px; align-items: center; }
       .cam-footnote { font-size: 0.87rem; color: rgba(255, 255, 255, 0.8); }
 
       /* ----- Exportar PDF ----- */
@@ -692,7 +818,7 @@
         <!-- ============ Tela: Documentos (inicial) ============ -->
         <section class="view active" id="viewHome" aria-label="Documentos">
           <h1 class="screen-title">Meus documentos</h1>
-          <p class="screen-sub">Escaneie o papel, posicione as bordas com o dedo e gere um único PDF — sem assinatura e sem marca d'água.</p>
+          <p class="screen-sub">Escaneie o papel, posicione as bordas com o dedo e já cai na próxima página — você só sai quando concluir e ver a prévia final.</p>
 
           <!-- Ações rápidas, como na tela inicial do app de referência:
                câmera embutida, câmera do aparelho, galeria e exportar. -->
@@ -707,7 +833,7 @@
               <span class="t">Fotografar</span>
               <span class="s">Câmera do aparelho</span>
             </label>
-            <label class="quick-btn" for="inputGallery">
+            <label class="quick-btn" id="labelGallery" for="inputGallery">
               <span class="q-icon q-violet"><svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m5 17 5-4 3 3 3-2 3 3"/></svg></span>
               <span class="t">Galeria</span>
               <span class="s">Fotos que você já tem</span>
@@ -720,6 +846,19 @@
           </div>
           <input class="sr-only" id="inputPhoto" type="file" accept="image/*" capture="environment" />
           <input class="sr-only" id="inputGallery" type="file" accept="image/*" multiple />
+
+          <!-- No computador: buscar arquivos do mesmo jeito que no celular,
+               um após o outro, com bordas manuais e prévia no final. -->
+          <button class="computer-entry" id="btnComputerFiles" type="button">
+            <span class="computer-entry-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/></svg>
+            </span>
+            <span class="computer-entry-info">
+              <strong>Buscar arquivos no computador</strong>
+              <span>Selecione imagens do PC (pode ser várias de uma vez), ajuste as bordas de cada uma e veja a prévia final. Também dá para arrastar e soltar aqui, ou colar com Ctrl+V.</span>
+            </span>
+            <svg class="chev" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+          </button>
 
           <!-- Acesso direto aos arquivos já criados, salvos na memória
                do aplicativo (tela “Meus arquivos”). -->
@@ -756,18 +895,10 @@
             <p id="cameraFallbackText"></p>
             <div class="fallback-actions">
               <button class="fallback-btn primary" id="btnFallbackPhoto" type="button">Fotografar com a câmera do aparelho</button>
+              <button class="fallback-btn" id="btnFallbackFiles" type="button">Buscar arquivos</button>
               <button class="fallback-btn" id="btnRetryCamera" type="button">Tentar a câmera aqui de novo</button>
             </div>
-            <p class="fallback-hint">Fotografando pelo aparelho, você escaneia várias páginas seguidas do mesmo jeito: a cada foto, aparece o botão para fotografar a próxima. Se quiser liberar a câmera aqui dentro, procure a permissão de câmera nas configurações do navegador ou do aplicativo onde esta página está aberta.</p>
-          </div>
-
-          <!-- Barra do modo "várias páginas": depois de cada foto. -->
-          <div class="next-page-bar" id="nextPageBar" aria-live="polite">
-            <p id="nextPageText"></p>
-            <div class="fallback-actions">
-              <button class="fallback-btn primary" id="btnNextPhoto" type="button">Fotografar próxima página</button>
-              <button class="fallback-btn" id="btnFinishPhotos" type="button">Concluir</button>
-            </div>
+            <p class="fallback-hint">Fotografando pelo aparelho, você escaneia várias páginas seguidas do mesmo jeito: salvou as bordas, a câmera já abre de novo para a próxima — e você só sai quando tocar em Concluir. Se quiser liberar a câmera aqui dentro, procure a permissão de câmera nas configurações do navegador ou do aplicativo onde esta página está aberta.</p>
           </div>
 
           <h2 class="section-title">Documento atual</h2>
@@ -836,7 +967,15 @@
             <div class="pages-actions">
               <button class="btn-outline" id="btnAddPage" type="button">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-                Adicionar página
+                Escanear outra
+              </button>
+              <button class="btn-outline" id="btnAddFilePage" type="button">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                Buscar arquivo
+              </button>
+              <button class="btn-outline" id="btnGoPreview" type="button">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="3"/></svg>
+                Prévia final
               </button>
               <button class="btn-solid" id="btnGoExport2" type="button">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/></svg>
@@ -890,7 +1029,7 @@
         <!-- ============ Tela: Exportar ============ -->
         <section class="view" id="viewExport" aria-label="Exportar PDF">
           <h1 class="screen-title">Exportar PDF</h1>
-          <p class="screen-sub">Nomeie o arquivo, escolha a qualidade e baixe ou envie pelo WhatsApp.</p>
+          <p class="screen-sub">Confira a prévia do documento final, nomeie o arquivo e baixe ou envie pelo WhatsApp.</p>
           <section class="panel" aria-label="Gerar PDF">
             <div class="panel-head">
               <h2>Gerar o PDF</h2>
@@ -926,6 +1065,16 @@
                 <option value="alta">Alta — texto nítido (arquivo maior)</option>
                 <option value="media">Média — arquivo menor</option>
               </select>
+            </div>
+            <!-- Prévia de como o documento final vai ficar, folha por
+                 folha, já com tamanho e margem escolhidos acima. -->
+            <div class="export-preview" aria-label="Prévia do documento final">
+              <div class="export-preview-head">
+                <strong>Prévia de como vai ficar</strong>
+                <button id="btnExportPreview" type="button">Ver em tela cheia</button>
+              </div>
+              <div class="export-preview-sheets" id="exportPreviewSheets"></div>
+              <p class="export-preview-empty" id="exportPreviewEmpty">Escaneie ou busque uma página para ver aqui como o documento final vai ficar.</p>
             </div>
             <button class="pdf-btn" id="btnPdf" type="button" disabled>
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 19h16"/></svg> Baixar PDF</button>
@@ -991,6 +1140,8 @@
               <li>Apoie o documento numa superfície plana e de cor diferente do papel — assim fica fácil enxergar as pontas na hora de posicionar as bordas.</li>
               <li>Evite sombra do celular sobre o papel — luz de janela de lado funciona bem.</li>
               <li>Segure o celular bem de frente e preencha o quadro. Depois da foto, arraste os cantos azuis até as pontas do papel e toque em <strong>Aplicar bordas</strong>.</li>
+              <li>A captura é contínua: salvou as bordas, a próxima página já é pedida sozinha. Você só sai do fluxo quando toca em <strong>Concluir</strong> — aí aparece a <strong>prévia do documento final</strong>, folha por folha, antes de gerar o PDF.</li>
+              <li>No computador, use <strong>Buscar arquivos no computador</strong>: selecione várias imagens de uma vez, arraste e solte na tela ou cole com <strong>Ctrl+V</strong>. As bordas e a prévia funcionam do mesmo jeito.</li>
               <li>As páginas entram no padrão <strong>Original</strong>, sem filtro. Se precisar, troque a aparência no editor — para texto, o filtro <strong>Documento</strong> clareia o papel e reforça as letras.</li>
             </ol>
           </section>
@@ -1034,8 +1185,11 @@
           </div>
         </div>
         <div class="cam-bar" style="padding-top:0">
-          <span class="cam-footnote">Toque no botão azul a cada página.</span>
-          <button class="done-btn" id="btnDoneCam" type="button">Concluir</button>
+          <span class="cam-footnote">Salvou as bordas, a câmera abre de novo para a próxima. Só sai no Concluir.</span>
+          <span class="cam-actions">
+            <button class="cam-files-btn" id="btnCamFiles" type="button">Arquivos</button>
+            <button class="done-btn" id="btnDoneCam" type="button">Concluir</button>
+          </span>
         </div>
       </section>
 
@@ -1063,13 +1217,49 @@
             <span class="handle" data-corner="3" aria-hidden="true"></span>
           </div>
         </div>
-        <p class="edge-hint">Ao aplicar, a perspectiva é corrigida e o fundo fora das bordas sai da página.</p>
+        <p class="edge-hint" id="edgeHint">Ao salvar, a perspectiva é corrigida e o fundo fora das bordas sai da página.</p>
         <div class="edge-actions">
           <button class="tool-btn" id="btnEdgeAuto" type="button">Detectar</button>
           <button class="tool-btn" id="btnEdgeFull" type="button">Imagem inteira</button>
+          <button class="tool-btn edge-finish" id="btnEdgeFinish" type="button" hidden>Salvar e concluir</button>
           <button class="tool-btn edge-apply" id="btnEdgeApply" type="button">Aplicar bordas</button>
         </div>
       </div>
+
+      <!-- Prévia do documento final: as folhas do PDF, na ordem e com a
+           margem escolhidas, antes de gerar o arquivo. -->
+      <div id="finalPreview" hidden role="dialog" aria-modal="true" aria-label="Prévia do documento final">
+        <div class="final-topbar">
+          <h2 class="final-title">Prévia do documento final</h2>
+          <button class="edge-cancel" id="btnFinalClose" type="button">Fechar</button>
+        </div>
+        <p class="final-subtitle" id="finalSubtitle"></p>
+        <div class="final-scroll" id="finalScroll"></div>
+        <div class="final-actions">
+          <button class="btn-outline" id="btnFinalScan" type="button">Escanear outra página</button>
+          <button class="btn-outline" id="btnFinalFiles" type="button">Buscar outro arquivo</button>
+          <button class="btn-outline" id="btnFinalEdit" type="button">Editar páginas</button>
+          <button class="btn-solid" id="btnFinalExport" type="button">Exportar PDF</button>
+        </div>
+      </div>
+
+      <!-- Folha de continuidade do fluxo de várias páginas. -->
+      <div class="continue-sheet" id="nextPageBar" aria-live="polite">
+        <div class="continue-card">
+          <h2 id="nextPageTitle">Página salva</h2>
+          <p id="nextPageText"></p>
+          <div class="continue-actions">
+            <button class="fallback-btn primary" id="btnNextPhoto" type="button">Escanear próxima página</button>
+            <div class="continue-row">
+              <button class="fallback-btn" id="btnNextFiles" type="button">Buscar arquivo</button>
+              <button class="fallback-btn" id="btnNextCamera" type="button">Usar a câmera</button>
+            </div>
+            <button class="fallback-btn" id="btnFinishPhotos" type="button">Concluir e ver a prévia final</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="drop-overlay" id="dropOverlay" aria-hidden="true">Solte as imagens aqui<br />para adicionar ao documento</div>
 
       <!-- Faixa de erro/orientação (fixa, visível em qualquer tela). -->
       <div class="status" id="status" role="alert"></div>
@@ -1243,14 +1433,23 @@
         /** True enquanto a fila acima está sendo percorrida. */
         let manualFlowActive = false;
         /**
-         * Para onde voltar quando a fila manual acabar:
-         * "native" = barra de fotografar a próxima página (câmera do
-         * aparelho); "camera" = mesma barra, mas reabrindo a câmera
-         * embutida; null = só mostrar a prévia da página.
+         * Para onde o fluxo contínuo vai quando a fila manual acabar:
+         * "camera" = reabrir a câmera embutida sozinha para a próxima
+         * página; "native" = pedir a próxima foto na câmera do aparelho;
+         * "files" = pedir o próximo arquivo (galeria/computador);
+         * "finish" = concluir e mostrar a prévia do documento final;
+         * null = só mostrar a prévia da página (ajuste avulso).
+         * A pessoa só sai do fluxo quando toca em Concluir.
          */
         let resumeAfterManualEdges = null;
-        /** O que o botão principal da barra de próxima página faz. */
+        /** O que o botão principal da folha de continuidade faz. */
         let nextPageAction = "native";
+        /**
+         * Fonte da captura em andamento ("camera", "native" ou "files"):
+         * é para ela que o fluxo volta sozinho depois de salvar as bordas,
+         * e é ela que o botão "adicionar página" da prévia reabre.
+         */
+        let captureSource = null;
 
         /**
          * Um PDF já gerado e guardado no histórico do app.
@@ -1396,6 +1595,7 @@
             else btn.removeAttribute("aria-current");
           });
           main.scrollTop = viewScrollPositions[name] || 0;
+          if (name === "export") renderExportPreview();
           if (!navigatingFromHistory && previous !== name) {
             try { history.pushState({ view: name }, ""); } catch (e) { /* sem histórico */ }
           }
@@ -2423,14 +2623,20 @@
         /**
          * Processa os arquivos escolhidos, um a um (sequencial de propósito:
          * detectar bordas é pesado e o celular agradece não fazer tudo ao mesmo tempo).
-         * @param {FileList} fileList - Arquivos vindos do input.
-         * @param {{fromNativeCamera: boolean}} [opts] - True quando a foto veio
-         *   do botão Fotografar (câmera do aparelho): nesse caso, em vez de
-         *   rolar até o editor, mostramos a barra "fotografar próxima página",
-         *   que é o modo de escanear várias páginas sem a câmera embutida.
+         * @param {FileList} fileList - Arquivos vindos do input/arrastar/colar.
+         * @param {{source: string}} [opts] - De onde vieram: "native"
+         *   (câmera do aparelho) ou "files" (galeria/computador). Nos dois
+         *   casos o fluxo é contínuo: depois de salvar as bordas, a próxima
+         *   captura/arquivo já é pedido sozinho, até a pessoa concluir.
          */
         async function handleSelectedFiles(fileList, opts) {
           opts = opts || {};
+          const source = opts.source === "native" || opts.fromNativeCamera ? "native" : "files";
+          if (editingEdges) {
+            showToast("Termine de posicionar as bordas desta página primeiro");
+            return;
+          }
+          captureSource = source;
           let files = Array.prototype.slice.call(fileList || []).filter(function (f) {
             return !f.type || f.type.indexOf("image/") === 0;
           });
@@ -2447,33 +2653,24 @@
           }
           let added = addedPages.length;
           if (added) {
+            hideFinalPreview();
             if (edgesMode === "manual") {
               // Modo manual (padrão): a tela de posicionar as bordas abre
               // já para a primeira página nova; se vieram várias, as outras
-              // entram na fila e abrem uma a uma. A barra de próxima foto
-              // só aparece depois que as bordas forem aplicadas.
+              // entram na fila e abrem uma a uma. Ao salvar a última, o
+              // fluxo pede a próxima captura sozinho (continueCapture).
               showToast(added === 1
                 ? "Agora posicione as bordas do documento"
                 : added + " páginas adicionadas — posicione as bordas de cada uma");
               queueManualEdgeEditing(
-                addedPages.map(function (p) { return p.id; }),
-                opts.fromNativeCamera ? "native" : null);
+                addedPages.map(function (p) { return p.id; }), source);
               return;
             }
-            if (added === 1) {
-              showToast(detected ? "Página adicionada — bordas detectadas e perspectiva corrigida"
-                             : "Página adicionada — ajuste as bordas se precisar");
-            } else {
-              showToast(added + " páginas adicionadas" +
-                (detected ? " (" + detected + " com bordas detectadas)" : ""));
-            }
-            if (opts.fromNativeCamera) {
-              // Modo várias páginas pela câmera do aparelho: fica no topo,
-              // com o botão da próxima foto à mão, sem rolar para o editor.
-              showNextPageBar();
-            } else {
-              scrollToEditor();
-            }
+            showToast(added === 1
+              ? (detected ? "Página salva — bordas detectadas. Já peço a próxima"
+                          : "Página salva. Já peço a próxima")
+              : added + " páginas salvas. Já peço a próxima");
+            continueCapture(source);
           } else {
             showStatus("Não consegui ler essa imagem. Tente outra foto, em JPG ou PNG.");
           }
@@ -2505,6 +2702,8 @@
           elementById("pdfCount").textContent = n === 1 ? "1 página" : n + " páginas";
           elementById("camCount").textContent = n + " pág.";
           elementById("btnClear").hidden = n === 0;
+          elementById("btnGoPreview").disabled = n === 0;
+          elementById("btnExportPreview").disabled = n === 0;
           elementById("btnPdf").disabled = n === 0;
           elementById("btnShare").disabled = n === 0;
           elementById("btnWhatsApp").disabled = n === 0;
@@ -2666,8 +2865,11 @@
          */
         async function startCamera() {
           if (cameraStarting) return;
+          captureSource = "camera";
           showStatus("");
           hideCameraFallback();
+          hideNextPageBar();
+          hideFinalPreview();
           if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
             handleCameraUnavailable("Este ambiente não liberou a câmera aqui dentro da página, então nem o pedido de permissão aparece. Sem problema: fotografe com a câmera do aparelho — dá para escanear várias páginas seguidas do mesmo jeito.");
             return;
@@ -2750,28 +2952,68 @@
           elementById("cameraFallback").classList.remove("show");
         }
         /**
-         * Mostra a barra "fotografar próxima página" (modo várias páginas)
-         * com a contagem atual de páginas.
-         * @param {string} [action] - "native" (câmera do aparelho, padrão)
-         *   ou "camera" (reabrir a câmera embutida). É o destino do botão
-         *   principal da barra.
+         * Mostra a folha de continuidade do fluxo de várias páginas, por
+         * cima da tela atual (sem sair dela): continuar capturando,
+         * trocar de fonte ou concluir e ver a prévia final. Ela fica
+         * atrás da câmera do aparelho / do seletor de arquivos quando
+         * eles abrem sozinhos — se a pessoa cancelar, é ela que aparece,
+         * em vez de o fluxo simplesmente acabar.
+         * @param {string} [action] - Fonte da próxima captura:
+         *   "camera", "native" ou "files".
          */
         function showNextPageBar(action) {
-          showView("home");
-          nextPageAction = action === "camera" ? "camera" : "native";
+          nextPageAction = action === "camera" || action === "files" ? action : "native";
+          captureSource = nextPageAction;
           let n = pages.length;
+          elementById("nextPageTitle").textContent =
+            n === 1 ? "Página 1 salva" : n + " páginas salvas";
           elementById("nextPageText").textContent =
-            "Você já tem " + n + (n === 1 ? " página" : " páginas") +
-            ". Fotografe a próxima ou toque em Concluir para revisar e gerar o PDF.";
+            "Continue com a próxima página ou toque em Concluir para ver a prévia de como o documento final vai ficar. Você só sai do fluxo quando quiser.";
           elementById("btnNextPhoto").textContent =
-            nextPageAction === "camera" ? "Escanear próxima página" : "Fotografar próxima página";
-          let bar = elementById("nextPageBar");
-          bar.classList.add("show");
-          bar.scrollIntoView({ behavior: "smooth", block: "center" });
+            nextPageAction === "camera" ? "Escanear próxima página"
+            : nextPageAction === "files" ? "Buscar próximo arquivo"
+            : "Fotografar próxima página";
+          elementById("nextPageBar").classList.add("show");
         }
-        /** Esconde a barra de próxima página. */
+        /** Esconde a folha de continuidade. */
         function hideNextPageBar() {
           elementById("nextPageBar").classList.remove("show");
+        }
+        /**
+         * O coração do fluxo contínuo: salvou uma página, já pede a
+         * próxima sozinho, na mesma fonte — câmera embutida reabre,
+         * câmera do aparelho é chamada de novo e o seletor de arquivos
+         * abre outra vez. A folha de continuidade fica atrás dessas
+         * telas: cancelou, ela aparece com Continuar/Concluir, sem a
+         * pessoa cair fora do fluxo. Só o Concluir encerra, mostrando
+         * a prévia do documento final.
+         * @param {string} source - "camera", "native" ou "files".
+         */
+        function continueCapture(source) {
+          if (source === "camera") {
+            showToast("Página salva — escaneie a próxima ou toque em Concluir");
+            startCamera();
+            return;
+          }
+          showNextPageBar(source);
+          // Um respiro para a folha aparecer antes de a câmera do
+          // aparelho / o seletor de arquivos abrir por cima dela.
+          setTimeout(function () {
+            if (!elementById("nextPageBar").classList.contains("show")) return;
+            if (source === "files") elementById("inputGallery").click();
+            else elementById("inputPhoto").click();
+          }, 300);
+        }
+        /**
+         * Abre a busca de arquivos (galeria no celular, arquivos no
+         * computador) já dentro do fluxo contínuo.
+         */
+        function openFilePicker() {
+          captureSource = "files";
+          hideNextPageBar();
+          hideFinalPreview();
+          stopCamera();
+          elementById("inputGallery").click();
         }
         /**
          * Fecha a câmera e libera o aparelho (para todas as trilhas).
@@ -2923,28 +3165,46 @@
         // da foto, a barra de próxima página mantém o fluxo de várias
         // páginas — o mesmo que a câmera embutida faria.
         elementById("btnFallbackPhoto").addEventListener("click", function () {
+          captureSource = "native";
           hideCameraFallback();
           elementById("inputPhoto").click();
         });
+        elementById("btnFallbackFiles").addEventListener("click", function () {
+          hideCameraFallback();
+          openFilePicker();
+        });
         elementById("btnRetryCamera").addEventListener("click", startCamera);
         elementById("btnNextPhoto").addEventListener("click", function () {
-          // A barra serve aos dois caminhos de várias páginas: câmera do
-          // aparelho (input de foto) e câmera embutida (reabrir a prévia).
+          // A folha serve aos três caminhos de várias páginas.
           if (nextPageAction === "camera") startCamera();
-          else elementById("inputPhoto").click();
+          else if (nextPageAction === "files") openFilePicker();
+          else { captureSource = "native"; hideNextPageBar(); elementById("inputPhoto").click(); }
         });
+        elementById("btnNextFiles").addEventListener("click", openFilePicker);
+        elementById("btnNextCamera").addEventListener("click", startCamera);
         elementById("btnFinishPhotos").addEventListener("click", function () {
           hideNextPageBar();
-          scrollToEditor();
+          if (pages.length) openFinalPreview();
+          else showView("home");
         });
         elementById("btnCloseCam").addEventListener("click", function () {
           stopCamera();
           syncLayerHistory("camera");
+          showView(pages.length ? "pages" : "home");
         });
-        elementById("btnDoneCam").addEventListener("click", function () {
+        elementById("btnCamFiles").addEventListener("click", function () {
+          // Troca de fonte sem sair do fluxo: fecha a câmera e já abre
+          // a busca de arquivos; as páginas salvas continuam no documento.
           stopCamera();
           syncLayerHistory("camera");
-          if (pages.length) scrollToEditor();
+          openFilePicker();
+        });
+        elementById("btnDoneCam").addEventListener("click", function () {
+          // Concluir é a saída do fluxo contínuo: mostra a prévia de
+          // como o documento final vai ficar, antes de exportar.
+          stopCamera();
+          syncLayerHistory("camera");
+          if (pages.length) openFinalPreview();
           else showView("home");
         });
         elementById("btnSwitch").addEventListener("click", function () {
@@ -2980,25 +3240,78 @@
             // página oferece reabrir a câmera ou concluir.
             stopCamera();
             showToast("Agora posicione as bordas da página " + pages.length);
+            // Ao salvar, a câmera reabre sozinha para a próxima página.
             queueManualEdgeEditing([captured.id], "camera");
             return;
           }
+          // Modo automático: a câmera nem fecha — já está pronta para a
+          // próxima página; só o Concluir sai do fluxo (prévia final).
           showToast(captured.quad
-            ? "Página " + pages.length + " capturada com bordas detectadas — fotografe a próxima ou toque em Concluir"
-            : "Página " + pages.length + " capturada — fotografe a próxima ou toque em Concluir");
+            ? "Página " + pages.length + " salva com bordas detectadas — escaneie a próxima ou toque em Concluir"
+            : "Página " + pages.length + " salva — escaneie a próxima ou toque em Concluir");
         });
         window.addEventListener("pagehide", stopCamera);
 
-        /* ----- Eventos: fotografar / escolher da galeria ----- */
+        /* ----- Eventos: fotografar / buscar arquivos ----- */
         // Limpar o value permite escolher o mesmo arquivo de novo depois.
+        elementById("labelPhoto").addEventListener("click", function () { captureSource = "native"; });
+        elementById("labelGallery").addEventListener("click", function () { captureSource = "files"; });
+        elementById("btnComputerFiles").addEventListener("click", openFilePicker);
         elementById("inputPhoto").addEventListener("change", function (e) {
-          handleSelectedFiles(e.target.files, { fromNativeCamera: true });
+          handleSelectedFiles(e.target.files, { source: "native" });
           e.target.value = "";
         });
         elementById("inputGallery").addEventListener("change", function (e) {
-          handleSelectedFiles(e.target.files);
+          handleSelectedFiles(e.target.files, { source: "files" });
           e.target.value = "";
         });
+        // Cancelou a câmera do aparelho / o seletor de arquivos no meio
+        // do fluxo: a folha de continuidade aparece (Continuar ou
+        // Concluir e ver a prévia), em vez de cair fora do fluxo.
+        ["inputPhoto", "inputGallery"].forEach(function (id) {
+          elementById(id).addEventListener("cancel", function () {
+            if (pages.length && !manualFlowActive) {
+              showNextPageBar(id === "inputGallery" ? "files" : "native");
+            }
+          });
+        });
+
+        /* No computador: arrastar e soltar imagens, ou colar com Ctrl+V,
+           entra no mesmo fluxo contínuo da busca de arquivos. */
+        (function setupDropAndPaste() {
+          const overlay = elementById("dropOverlay");
+          let dragDepth = 0;
+          window.addEventListener("dragenter", function (e) {
+            if (e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], "Files") >= 0) {
+              dragDepth++;
+              overlay.classList.add("show");
+            }
+          });
+          window.addEventListener("dragleave", function () {
+            dragDepth = Math.max(0, dragDepth - 1);
+            if (!dragDepth) overlay.classList.remove("show");
+          });
+          window.addEventListener("dragover", function (e) { e.preventDefault(); });
+          window.addEventListener("drop", function (e) {
+            e.preventDefault();
+            dragDepth = 0;
+            overlay.classList.remove("show");
+            if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+              stopCamera();
+              handleSelectedFiles(e.dataTransfer.files, { source: "files" });
+            }
+          });
+          window.addEventListener("paste", function (e) {
+            const tag = (e.target && e.target.tagName || "").toLowerCase();
+            if (tag === "input" || tag === "select" || tag === "textarea") return;
+            const files = e.clipboardData && e.clipboardData.files;
+            if (files && files.length) {
+              e.preventDefault();
+              stopCamera();
+              handleSelectedFiles(files, { source: "files" });
+            }
+          });
+        })();
 
         /* ==================================================================
          * 8. Editor de páginas: girar, ordenar, excluir e ajustar bordas
@@ -3071,6 +3384,7 @@
           cancelManualEdgeFlow();
           exitEdgeEditing();
           hideNextPageBar();
+          hideFinalPreview();
           renderInterface();
           showToast("Todas as páginas foram removidas");
         });
@@ -3161,6 +3475,27 @@
                   ? "falta 1 página para ajustar."
                   : "faltam " + pendingManualPageIds.length + " páginas para ajustar.")
               : "");
+          // No fluxo contínuo, o botão principal já diz o que acontece
+          // ao salvar: a próxima captura abre sozinha. O botão ao lado
+          // é a saída — salvar e concluir, vendo a prévia final.
+          const inFlow = manualFlowActive;
+          const willFinish = resumeAfterManualEdges === "finish";
+          const finishBtn = elementById("btnEdgeFinish");
+          finishBtn.hidden = !inFlow || willFinish;
+          finishBtn.textContent = pendingManualPageIds.length
+            ? "Salvar e concluir no fim" : "Salvar e concluir";
+          elementById("btnEdgeApply").textContent = !inFlow
+            ? "Aplicar bordas"
+            : pendingManualPageIds.length ? "Salvar e ajustar próxima"
+            : willFinish ? "Salvar e concluir"
+            : resumeAfterManualEdges === "camera" ? "Salvar e escanear próxima"
+            : resumeAfterManualEdges === "files" ? "Salvar e buscar próximo arquivo"
+            : "Salvar e fotografar próxima";
+          elementById("edgeHint").textContent = inFlow && !willFinish
+            ? "Ao salvar, a próxima página já é pedida sozinha — você só sai do fluxo quando tocar em Salvar e concluir."
+            : inFlow
+              ? "Ao salvar, você conclui e vê a prévia de como o documento final vai ficar."
+              : "Ao salvar, a perspectiva é corrigida e o fundo fora das bordas sai da página.";
           showView("pages");
           elementById("previewWrap").hidden = true;
           elementById("edgeWrap").hidden = false;
@@ -3175,12 +3510,16 @@
         }
         /**
          * Fecha o ajuste manual e volta à prévia da página.
+         * @param {boolean} [keepHistory] - True quando a câmera vai
+         *   reabrir em seguida (fluxo contínuo): a entrada das bordas no
+         *   histórico fica, para o "voltar" não fechar a câmera nova.
          */
-        function exitEdgeEditing() {
+        function exitEdgeEditing(keepHistory) {
           editingEdges = false;
           edgeQuad = null;
           elementById("edgeWrap").hidden = true;
           elementById("previewWrap").hidden = false;
+          if (keepHistory) return;
           // Se a fila manual abrir outra página em seguida, a camada
           // continua; só sincroniza o histórico quando ela fecha de vez.
           setTimeout(function () { if (!editingEdges) syncLayerHistory("edges"); }, 0);
@@ -3198,13 +3537,15 @@
           resumeAfterManualEdges = resume || null;
           manualFlowActive = true;
           hideNextPageBar();
+          hideFinalPreview();
           advanceManualEdgeFlow();
         }
         /**
-         * Abre a próxima página da fila manual; quando a fila acaba, volta
-         * para onde a captura estava (barra de próxima página) ou mostra
-         * a prévia. Fora do fluxo manual (ajuste avulso pelo botão Bordas
-         * manuais), não faz nada — a prévia já está na tela.
+         * Abre a próxima página da fila manual; quando a fila acaba, o
+         * fluxo contínuo pede a próxima captura sozinho na mesma fonte
+         * (continueCapture) — ou, se a pessoa tocou em concluir, mostra
+         * a prévia do documento final. Fora do fluxo manual (ajuste
+         * avulso pelo botão Bordas), não faz nada.
          */
         function advanceManualEdgeFlow() {
           if (!manualFlowActive) return;
@@ -3221,7 +3562,8 @@
           manualFlowActive = false;
           let resume = resumeAfterManualEdges;
           resumeAfterManualEdges = null;
-          if (resume) showNextPageBar(resume);
+          if (resume === "finish") openFinalPreview();
+          else if (resume) continueCapture(resume);
           else scrollToEditor();
         }
         /** Abandona a fila manual (excluir/limpar/trocar de página). */
@@ -3253,7 +3595,11 @@
 
         elementById("btnEdges").addEventListener("click", enterEdgeEditing);
         elementById("btnEdgeCancel").addEventListener("click", function () {
-          exitEdgeEditing();
+          // Cancelar mantém a página como está e o fluxo continua:
+          // a próxima captura é pedida do mesmo jeito.
+          const willReopenCamera = manualFlowActive &&
+            !pendingManualPageIds.length && resumeAfterManualEdges === "camera";
+          exitEdgeEditing(willReopenCamera);
           advanceManualEdgeFlow();
         });
         elementById("btnEdgeFull").addEventListener("click", function () {
@@ -3273,7 +3619,13 @@
             showToast("Não detectei as bordas nesta foto — arraste os cantos manualmente");
           }
         });
-        elementById("btnEdgeApply").addEventListener("click", async function () {
+        /**
+         * Salva as bordas posicionadas e segue o fluxo: ou pede a
+         * próxima página sozinho (padrão), ou conclui mostrando a
+         * prévia do documento final, se a pessoa tocou em concluir.
+         * @param {boolean} finish - True = "Salvar e concluir".
+         */
+        async function applyEdgeEditing(finish) {
           let page = getSelectedPage(); if (!page || !edgeQuad) return;
           let isFull = edgeQuad.every(function (pt) {
             return (pt[0] < 0.005 || pt[0] > 0.995) && (pt[1] < 0.005 || pt[1] > 0.995);
@@ -3292,14 +3644,21 @@
             page.quad = cloneQuad(edgeQuad);
             page.quadSource = "manual";
           }
-          exitEdgeEditing();
+          if (finish && manualFlowActive) resumeAfterManualEdges = "finish";
+          const willReopenCamera = manualFlowActive &&
+            !pendingManualPageIds.length && resumeAfterManualEdges === "camera";
+          exitEdgeEditing(willReopenCamera);
           haptic(20);
           await refreshPageFromOriginal(page);
-          showToast(isFull ? "Página com a imagem inteira" : "Bordas aplicadas — perspectiva corrigida");
-          // Se esta página veio da fila manual, abre a próxima (ou volta
-          // para a barra de fotografar a próxima página).
+          if (!manualFlowActive) {
+            showToast(isFull ? "Página com a imagem inteira" : "Bordas aplicadas — perspectiva corrigida");
+          }
+          // Fila manual: abre a próxima página da fila; fila vazia: pede
+          // a próxima captura sozinho, ou conclui com a prévia final.
           advanceManualEdgeFlow();
-        });
+        }
+        elementById("btnEdgeApply").addEventListener("click", function () { applyEdgeEditing(false); });
+        elementById("btnEdgeFinish").addEventListener("click", function () { applyEdgeEditing(true); });
         window.addEventListener("resize", function () {
           if (editingEdges) drawEdgeOverlay();
           if (stream && lastLiveQuad) drawLiveDetectionOverlay(lastLiveQuad);
@@ -3390,6 +3749,169 @@
           overlay.addEventListener("pointerup", end);
           overlay.addEventListener("pointercancel", end);
         })();
+
+
+        /* ==================================================================
+         * 8.5 Prévia do documento final
+         * ==================================================================
+         * Ao concluir o fluxo contínuo (ou tocar em Prévia final), a
+         * pessoa vê as folhas do PDF exatamente como vão sair: mesma
+         * ordem, mesmo tamanho de folha, mesma margem, mesmo filtro de
+         * cada página. Tocar numa folha abre aquela página no editor.
+         * A geometria abaixo espelha a de buildPdfBlob (seção 9).
+         */
+
+        /**
+         * Geometria de uma página na folha do PDF, em pontos.
+         * @param {ScannedPage} page - Página.
+         * @returns {{pw:number, ph:number, dw:number, dh:number}}
+         *   Folha (pw x ph) e imagem desenhada (dw x dh), centrada.
+         */
+        function getFinalPageLayout(page) {
+          const PAGE_SIZES_POINTS = { a4: [595.28, 841.89], carta: [612, 792] };
+          const sizeSel = elementById("pdfSize").value;
+          const margin = parseFloat(elementById("pdfMargin").value) || 0;
+          const dims = fitDimensions(page.w, page.h, CONFIG.pdfHighQualityMaxDimension);
+          let pw, ph;
+          if (sizeSel === "original") {
+            pw = dims.w * 72 / 200;
+            ph = dims.h * 72 / 200;
+          } else {
+            const size = PAGE_SIZES_POINTS[sizeSel] || PAGE_SIZES_POINTS.a4;
+            pw = size[0]; ph = size[1];
+            if (dims.w > dims.h) { const tmp = pw; pw = ph; ph = tmp; }
+          }
+          const availW = Math.max(10, pw - margin * 2);
+          const availH = Math.max(10, ph - margin * 2);
+          const scale = Math.min(availW / dims.w, availH / dims.h);
+          return { pw: pw, ph: ph, dw: dims.w * scale, dh: dims.h * scale };
+        }
+
+        /** Resumo da prévia: nome do arquivo, páginas, folha e margem. */
+        function finalPreviewSubtitle() {
+          const sizeLabels = { a4: "Folha A4", carta: "Folha Carta", original: "Tamanho original" };
+          const marginLabels = { "0": "sem margem", "24": "margem pequena", "42": "margem média" };
+          return getSanitizedFileBaseName() + ".pdf • " +
+            pages.length + (pages.length === 1 ? " página" : " páginas") + " • " +
+            (sizeLabels[elementById("pdfSize").value] || "Folha A4") + ", " +
+            (marginLabels[elementById("pdfMargin").value] || "margem pequena") +
+            ". É assim que o PDF vai sair — toque numa folha para editar aquela página.";
+        }
+
+        /**
+         * Monta uma folha da prévia: papel branco no formato escolhido,
+         * com a página centrada e na margem certa, como no PDF.
+         * @param {ScannedPage} page - Página. @param {number} idx - Posição.
+         * @param {string} imgSrc - Imagem já com o filtro da página.
+         * @param {Function} onTap - O que fazer ao tocar na folha.
+         * @returns {HTMLElement} Folha com legenda.
+         */
+        function buildFinalSheet(page, idx, imgSrc, onTap) {
+          const layout = getFinalPageLayout(page);
+          const wrap = document.createElement("figure");
+          wrap.className = "final-sheet-wrap";
+          const sheet = document.createElement("button");
+          sheet.type = "button";
+          sheet.className = "final-sheet";
+          sheet.style.aspectRatio = layout.pw + " / " + layout.ph;
+          sheet.setAttribute("aria-label",
+            "Página " + (idx + 1) + " de " + pages.length + " — tocar para editar");
+          const img = document.createElement("img");
+          img.src = imgSrc;
+          img.alt = "";
+          img.style.left = ((layout.pw - layout.dw) / 2 / layout.pw * 100) + "%";
+          img.style.top = ((layout.ph - layout.dh) / 2 / layout.ph * 100) + "%";
+          img.style.width = (layout.dw / layout.pw * 100) + "%";
+          img.style.height = (layout.dh / layout.ph * 100) + "%";
+          sheet.appendChild(img);
+          sheet.addEventListener("click", onTap);
+          const caption = document.createElement("figcaption");
+          caption.className = "final-sheet-caption";
+          caption.textContent = "Página " + (idx + 1) + " de " + pages.length +
+            " • " + filterLabel(page.filter);
+          wrap.appendChild(sheet);
+          wrap.appendChild(caption);
+          return wrap;
+        }
+
+        /** Desenha todas as folhas na prévia em tela cheia. */
+        function renderFinalPreview() {
+          elementById("finalSubtitle").textContent = finalPreviewSubtitle();
+          const scroll = elementById("finalScroll");
+          scroll.innerHTML = "";
+          pages.forEach(function (page, idx) {
+            const src = renderProcessedPage(page, 1000)
+              .toDataURL("image/jpeg", 0.88);
+            scroll.appendChild(buildFinalSheet(page, idx, src, function () {
+              selectedId = page.id;
+              closeFinalPreview();
+              renderInterface();
+              scrollToEditor();
+            }));
+          });
+        }
+
+        /** Desenha a prévia resumida na tela Exportar. */
+        function renderExportPreview() {
+          const box = elementById("exportPreviewSheets");
+          if (!box) return;
+          box.innerHTML = "";
+          elementById("exportPreviewEmpty").hidden = pages.length > 0;
+          elementById("btnExportPreview").disabled = pages.length === 0;
+          pages.forEach(function (page, idx) {
+            box.appendChild(buildFinalSheet(page, idx, page.thumb, openFinalPreview));
+          });
+        }
+
+        /** Abre a prévia do documento final em tela cheia. */
+        function openFinalPreview() {
+          if (!pages.length) {
+            showToast("Escaneie ou busque uma página primeiro");
+            return;
+          }
+          hideNextPageBar();
+          renderFinalPreview();
+          const preview = elementById("finalPreview");
+          preview.hidden = false;
+          elementById("finalScroll").scrollTop = 0;
+          pushLayerHistory("preview");
+          haptic(14);
+        }
+        /** Esconde a prévia (sem mexer no histórico). */
+        function hideFinalPreview() {
+          elementById("finalPreview").hidden = true;
+        }
+        /** Fecha a prévia e volta para a tela de páginas. */
+        function closeFinalPreview() {
+          hideFinalPreview();
+          syncLayerHistory("preview");
+          showView("pages");
+        }
+
+        elementById("btnFinalClose").addEventListener("click", closeFinalPreview);
+        elementById("btnFinalEdit").addEventListener("click", closeFinalPreview);
+        elementById("btnFinalExport").addEventListener("click", function () {
+          hideFinalPreview();
+          syncLayerHistory("preview");
+          showView("export");
+        });
+        elementById("btnFinalScan").addEventListener("click", startCamera);
+        elementById("btnFinalFiles").addEventListener("click", openFilePicker);
+        elementById("btnGoPreview").addEventListener("click", openFinalPreview);
+        elementById("btnExportPreview").addEventListener("click", openFinalPreview);
+        elementById("btnAddFilePage").addEventListener("click", openFilePicker);
+        // Mudou folha/margem/nome: a prévia acompanha na hora.
+        ["pdfSize", "pdfMargin"].forEach(function (id) {
+          elementById(id).addEventListener("change", function () {
+            renderExportPreview();
+            if (!elementById("finalPreview").hidden) renderFinalPreview();
+          });
+        });
+        elementById("pdfName").addEventListener("input", function () {
+          if (!elementById("finalPreview").hidden) {
+            elementById("finalSubtitle").textContent = finalPreviewSubtitle();
+          }
+        });
 
         /* ==================================================================
          * 9. Geração do PDF (sem biblioteca: o arquivo é montado à mão)
@@ -4278,6 +4800,7 @@
         function initializeApplication() {
           elementById("pdfName").value = defaultPdfFileName(new Date());
           renderInterface();
+          renderExportPreview();
           renderGeneratedPdfHistory();
           // Traz de volta os PDFs guardados na memória do aparelho.
           loadPersistedPdfs();
@@ -4307,6 +4830,8 @@
         try { history.replaceState({ view: "home" }, ""); } catch (e) { /* sem histórico */ }
         window.addEventListener("popstate", function (event) {
           if (suppressNextPopState) { suppressNextPopState = false; return; }
+          if (!elementById("finalPreview").hidden) { hideFinalPreview(); showView("pages"); return; }
+          if (elementById("nextPageBar").classList.contains("show")) { hideNextPageBar(); return; }
           if (elementById("camera").classList.contains("open")) { stopCamera(); return; }
           if (editingEdges) {
             exitEdgeEditing();
