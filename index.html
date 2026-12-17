@@ -18,7 +18,10 @@
   No computador, ele aparece dentro de uma moldura de celular.
   nenhuma imagem para servidor algum. O PDF pode ser nomeado antes de gerar,
   comprimido para no máximo 1 MB, enviado pelo WhatsApp e fica salvo num
-  histórico dentro do próprio app para baixar ou compartilhar depois.
+  tela “Meus arquivos”, acessível por um botão na tela inicial,
+  para abrir, baixar ou compartilhar depois — inclusive depois de fechar
+  e reabrir o aplicativo, porque os PDFs ficam guardados na memória do
+  próprio aparelho (IndexedDB do navegador).
 
   Por que um único arquivo?
     O projeto é propositalmente um único index.html (HTML + CSS + JavaScript),
@@ -48,7 +51,10 @@
       entre 0 e 1, na ordem: topo-esquerda, topo-direita, baixo-direita,
       baixo-esquerda. Normalizar permite reusar os mesmos cantos em qualquer
       resolução de imagem.
-    - Nada é salvo em disco nem enviado pela rede: fechar a página apaga tudo.
+    - Nada é enviado pela rede. Só os PDFs já gerados são guardados, na
+      memória do próprio aparelho (IndexedDB), para continuarem em
+      “Meus arquivos” ao reabrir o app; as páginas ainda não exportadas
+      vivem só enquanto o aplicativo está aberto.
   ============================================================================
 -->
 <html lang="pt-BR">
@@ -278,6 +284,46 @@
       .current-info span { display: block; color: var(--muted); font-size: 0.86rem; margin-top: 3px; line-height: 1.4; }
       .chev { color: var(--muted); flex: 0 0 auto; }
 
+      /* ----- Botão “Meus arquivos” e tela dos arquivos salvos ----- */
+      .files-entry {
+        width: 100%; display: flex; align-items: center; gap: 14px; text-align: left;
+        margin-top: 14px; padding: 15px 16px;
+        background: linear-gradient(135deg, rgba(43, 140, 255, 0.24), rgba(43, 140, 255, 0.08));
+        border: 1.5px solid rgba(43, 140, 255, 0.55);
+        border-radius: var(--radius); box-shadow: var(--shadow);
+      }
+      .files-entry:active { transform: scale(0.99); }
+      .files-entry-icon {
+        width: 52px; height: 52px; flex: 0 0 auto; border-radius: 15px;
+        background: var(--amber); color: #231600;
+        display: flex; align-items: center; justify-content: center;
+        box-shadow: 0 6px 16px rgba(255, 176, 32, 0.35);
+      }
+      .files-entry-info { flex: 1; min-width: 0; }
+      .files-entry-info strong { display: block; font-size: 1.06rem; }
+      .files-entry-info span { display: block; color: var(--muted); font-size: 0.87rem; margin-top: 3px; line-height: 1.4; }
+      .files-back {
+        display: inline-flex; align-items: center; gap: 4px;
+        min-height: 44px; margin: -6px 0 4px -8px; padding: 0 10px;
+        border: 0; background: none; color: #8fc2ff; font-weight: 700; font-size: 0.96rem;
+      }
+      .files-summary {
+        display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+        margin: 0 2px 12px; color: var(--muted); font-size: 0.9rem;
+      }
+      .empty .empty-action {
+        margin-top: 16px; min-height: 50px; padding: 0 20px;
+        border: 0; border-radius: 999px; background: var(--accent);
+        color: #fff; font-weight: 800; font-size: 0.96rem;
+      }
+      .files-link-btn {
+        width: 100%; min-height: 56px; border-radius: 16px; margin-top: 10px;
+        border: 1.5px solid rgba(255, 176, 32, 0.65); background: rgba(255, 176, 32, 0.10);
+        color: #ffcf6e; font-weight: 800;
+        display: flex; align-items: center; justify-content: center; gap: 10px;
+      }
+      .files-link-btn:active { transform: scale(0.99); }
+
       /* ----- Painéis genéricos ----- */
       .panel {
         background: var(--surface); border: 1px solid var(--line);
@@ -355,6 +401,7 @@
         border: 1.5px solid var(--line); background: var(--surface-2); font-weight: 700; font-size: 0.88rem;
       }
       .history-btn.whatsapp { background: var(--whatsapp); border-color: var(--whatsapp); color: #fff; }
+      .history-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
       .history-btn.danger { color: var(--danger); }
 
       /* ----- Grade de páginas ----- */
@@ -647,12 +694,6 @@
           <h1 class="screen-title">Meus documentos</h1>
           <p class="screen-sub">Escaneie o papel, posicione as bordas com o dedo e gere um único PDF — sem assinatura e sem marca d'água.</p>
 
-          <div class="search-bar">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-            <label class="sr-only" for="docSearch">Buscar documento ou PDF</label>
-            <input type="search" id="docSearch" placeholder="Buscar documento ou PDF" autocomplete="off" />
-          </div>
-
           <!-- Ações rápidas, como na tela inicial do app de referência:
                câmera embutida, câmera do aparelho, galeria e exportar. -->
           <div class="quick-actions">
@@ -679,6 +720,20 @@
           </div>
           <input class="sr-only" id="inputPhoto" type="file" accept="image/*" capture="environment" />
           <input class="sr-only" id="inputGallery" type="file" accept="image/*" multiple />
+
+          <!-- Acesso direto aos arquivos já criados, salvos na memória
+               do aplicativo (tela “Meus arquivos”). -->
+          <button class="files-entry" id="btnGoFiles" type="button" aria-label="Abrir meus arquivos salvos">
+            <span class="files-entry-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+            </span>
+            <span class="files-entry-info">
+              <strong>Meus arquivos</strong>
+              <span id="filesEntryHint">Nenhum PDF salvo ainda</span>
+            </span>
+            <span class="count-badge" id="filesEntryCount">0</span>
+            <svg class="chev" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+          </button>
 
           <div class="feature-chips" aria-hidden="true">
             <span>Foto no Original</span><span>Bordas manuais</span><span>PDF até 1 MB</span><span>Sem marca d'água</span>
@@ -727,18 +782,38 @@
             <svg class="chev" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
           </button>
 
-          <h2 class="section-title">PDFs gerados <span class="count-badge" id="historyCount">nenhum PDF</span></h2>
-          <p class="history-note">Todo PDF que você gerar fica salvo aqui automaticamente, com nome e tamanho, para baixar ou enviar depois. Os arquivos ficam guardados neste aparelho enquanto esta página estiver aberta — baixe os que quiser manter.</p>
-          <div class="empty" id="historyEmpty">
-            <div class="doc-art" aria-hidden="true"></div>
-            <p id="historyEmptyText">Nenhum PDF gerado ainda.<br />Digitalize as páginas e gere o primeiro PDF.</p>
-          </div>
-          <div class="history-list" id="historyList"></div>
-
           <p class="privacy-note">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
             <span>As imagens são processadas no seu aparelho e não são enviadas para nenhum servidor.</span>
           </p>
+        </section>
+
+        <!-- ============ Tela: Meus arquivos (PDFs já criados) ============ -->
+        <section class="view" id="viewFiles" aria-label="Meus arquivos salvos">
+          <button class="files-back" id="btnFilesBack" type="button">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+            Documentos
+          </button>
+          <h1 class="screen-title">Meus arquivos</h1>
+          <p class="screen-sub">Os PDFs que você já criou ficam salvos aqui, na memória deste aparelho, para abrir, baixar ou enviar quando precisar — mesmo depois de fechar o aplicativo.</p>
+
+          <div class="search-bar">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <label class="sr-only" for="docSearch">Buscar arquivo salvo</label>
+            <input type="search" id="docSearch" placeholder="Buscar arquivo salvo" autocomplete="off" />
+          </div>
+
+          <p class="files-summary">
+            <span class="count-badge" id="historyCount">nenhum PDF</span>
+            <span id="filesTotalSize"></span>
+          </p>
+          <p class="history-note" id="historyNote">Todo PDF gerado entra aqui automaticamente, com nome, tamanho e data, e continua salvo neste aparelho ao fechar e reabrir o aplicativo. Eles só somem se você excluir aqui ou apagar os dados do navegador.</p>
+          <div class="empty" id="historyEmpty">
+            <div class="doc-art" aria-hidden="true"></div>
+            <p id="historyEmptyText">Nenhum arquivo salvo ainda.<br />Digitalize as páginas e gere o primeiro PDF.</p>
+            <button class="empty-action" id="btnFilesScan" type="button">Escanear documento</button>
+          </div>
+          <div class="history-list" id="historyList"></div>
         </section>
 
         <!-- ============ Tela: Páginas e editor ============ -->
@@ -824,7 +899,7 @@
             <div class="field">
               <label for="pdfName">Nome do arquivo</label>
               <input type="text" id="pdfName" autocomplete="off" placeholder="Ex.: contrato-aluguel" />
-              <p class="field-hint">Escolha o nome antes de gerar — ele vale para o download, para o histórico e para o envio pelo WhatsApp. A extensão .pdf entra sozinha.</p>
+              <p class="field-hint">Escolha o nome antes de gerar — ele vale para o download, para Meus arquivos e para o envio pelo WhatsApp. A extensão .pdf entra sozinha.</p>
             </div>
             <div class="field-row">
               <div class="field">
@@ -862,6 +937,10 @@
               <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z"/></svg>
               Enviar pelo WhatsApp
             </button>
+            <button class="files-link-btn" id="btnGoFilesExport" type="button">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+              Ver meus arquivos salvos
+            </button>
             <p class="pdf-result" id="pdfResult" role="status" hidden></p>
             <!-- Aparece só se o aparelho não liberar anexar o arquivo direto. -->
             <div class="share-fallback" id="shareFallback" aria-live="polite" hidden>
@@ -873,7 +952,7 @@
               </div>
               <p class="fallback-hint">Para anexar na mão: abra a conversa no WhatsApp, toque no clipe de anexar, escolha <strong>Documento</strong> e selecione o PDF baixado.</p>
             </div>
-            <p class="pdf-note">Todas as páginas entram em um único PDF, na ordem mostrada na tela Páginas. Páginas deitadas giram a folha automaticamente. A qualidade padrão é <strong>Comprimir até 1 MB</strong>: a resolução e a qualidade das imagens são reduzidas sozinhas até o arquivo caber em 1 MB. Todo PDF gerado fica salvo em Documentos.</p>
+            <p class="pdf-note">Todas as páginas entram em um único PDF, na ordem mostrada na tela Páginas. Páginas deitadas giram a folha automaticamente. A qualidade padrão é <strong>Comprimir até 1 MB</strong>: a resolução e a qualidade das imagens são reduzidas sozinhas até o arquivo caber em 1 MB. Todo PDF gerado fica salvo em <strong>Meus arquivos</strong>.</p>
             <p class="pdf-note">Pelo WhatsApp, o PDF é <strong>sempre</strong> comprimido até 1 MB e vai anexado pelo compartilhamento do aparelho — é só escolher o WhatsApp na lista. Se este aparelho ou aplicativo não liberar anexar direto daqui, o PDF (já comprimido) é baixado para você anexar na conversa pelo clipe &gt; Documento. Nenhuma mensagem de texto é enviada sem o arquivo.</p>
           </section>
         </section>
@@ -1094,8 +1173,8 @@
           // (o MB decimal) para o arquivo ficar abaixo de 1 MB em qualquer
           // forma de contar — inclusive nos limites de envio dos apps.
           pdfMaxCompressedSizeBytes: 1000000,
-          // Quantos PDFs o histórico guarda. Cada um ocupa memória do
-          // aparelho; ao passar do limite, o mais antigo sai da lista.
+          // Quantos PDFs “Meus arquivos” guarda na memória do aparelho.
+          // Ao passar do limite, o mais antigo sai da lista (e do banco).
           maxGeneratedPdfHistoryItems: 20,
           // Tempos de interface.
           toastDurationMs: 2600,
@@ -1191,6 +1270,15 @@
         let generatedPdfs = [];
         /** Próximo id do histórico; só cresce, nunca reaproveita número. */
         let nextPdfId = 1;
+        /** True enquanto os PDFs salvos no aparelho ainda estão carregando. */
+        let pdfHistoryLoading = true;
+        /**
+         * True quando deu para guardar os PDFs na memória do aparelho
+         * (IndexedDB). Se o navegador/aplicativo bloquear esse banco, a
+         * lista continua funcionando só enquanto o app estiver aberto e
+         * a tela avisa isso com honestidade.
+         */
+        let pdfPersistenceAvailable = true;
 
         /** Tela atual da barra de navegação: home, pages, export ou tools. */
         let currentView = "home";
@@ -1229,9 +1317,9 @@
           else { s.textContent = ""; s.classList.remove("show"); }
         }
         /** Ordem das abas na barra inferior (para gesto e animação). */
-        const VIEW_ORDER = ["home", "pages", "export", "tools"];
+        const VIEW_ORDER = ["home", "files", "pages", "export", "tools"];
         /** Posição de rolagem lembrada de cada aba, como num aplicativo. */
-        const viewScrollPositions = { home: 0, pages: 0, export: 0, tools: 0 };
+        const viewScrollPositions = { home: 0, files: 0, pages: 0, export: 0, tools: 0 };
         /** True quando a troca de tela veio do botão voltar do aparelho. */
         let navigatingFromHistory = false;
         /** True quando nós mesmos pedimos history.back() para sincronizar. */
@@ -1283,7 +1371,7 @@
          * A troca desliza na direção da aba, lembra a rolagem de cada tela
          * e entra no histórico, para o botão voltar do aparelho funcionar
          * como num aplicativo.
-         * @param {string} name - "home", "pages", "export" ou "tools".
+         * @param {string} name - "home", "files", "pages", "export" ou "tools".
          */
         function showView(name) {
           const main = elementById("mainScroll");
@@ -1294,12 +1382,15 @@
               VIEW_ORDER.indexOf(name) < VIEW_ORDER.indexOf(previous) ? "back" : "forward");
           }
           currentView = name;
-          const views = { home: "viewHome", pages: "viewPages", export: "viewExport", tools: "viewTools" };
+          const views = { home: "viewHome", files: "viewFiles", pages: "viewPages", export: "viewExport", tools: "viewTools" };
           Object.keys(views).forEach(function (key) {
             elementById(views[key]).classList.toggle("active", key === name);
           });
+          // “Meus arquivos” é uma tela filha de Documentos: a aba
+          // Documentos continua acesa enquanto ela está aberta.
+          const navName = name === "files" ? "home" : name;
           document.querySelectorAll("[data-nav]").forEach(function (btn) {
-            const active = btn.getAttribute("data-nav") === name;
+            const active = btn.getAttribute("data-nav") === navName;
             btn.classList.toggle("active", active);
             if (active) btn.setAttribute("aria-current", "page");
             else btn.removeAttribute("aria-current");
@@ -3582,8 +3673,12 @@
             blob = buildPdfBlob(CONFIG.pdfHighQualityMaxDimension, CONFIG.pdfHighJpegQuality);
           }
 
+          // O id mistura relógio e contador: continua único mesmo se um
+          // PDF for gerado antes de os salvos terminarem de carregar.
+          const recordId = Math.max(nextPdfId, Date.now());
+          nextPdfId = recordId + 1;
           const record = {
-            id: nextPdfId++,
+            id: recordId,
             fileName: getSanitizedFileBaseName() + ".pdf",
             blob: blob,
             sizeBytes: blob.size,
@@ -3593,12 +3688,14 @@
             withinSizeLimit: withinSizeLimit
           };
 
-          // Salva automaticamente no histórico (mais recente primeiro) e
-          // respeita o teto de itens para não estourar a memória.
+          // Salva automaticamente em “Meus arquivos” (mais recente
+          // primeiro), guarda na memória do aparelho para sobreviver ao
+          // fechamento do app e respeita o teto de itens: os mais
+          // antigos além do limite saem da lista e do banco.
           generatedPdfs.unshift(record);
-          if (generatedPdfs.length > CONFIG.maxGeneratedPdfHistoryItems) {
-            generatedPdfs.length = CONFIG.maxGeneratedPdfHistoryItems;
-          }
+          const removedPdfs = generatedPdfs.splice(CONFIG.maxGeneratedPdfHistoryItems);
+          persistGeneratedPdf(record);
+          removedPdfs.forEach(function (old) { deletePersistedPdf(old.id); });
           renderGeneratedPdfHistory();
           showPdfGenerationResult(record);
           return record;
@@ -3612,7 +3709,7 @@
          */
         function showPdfGenerationResult(record) {
           const result = elementById("pdfResult");
-          let text = "PDF gerado e salvo no histórico: " + record.fileName +
+          let text = "PDF gerado e salvo em Meus arquivos: " + record.fileName +
             " • " + formatFileSize(record.sizeBytes) +
             " • " + record.pageCount + (record.pageCount === 1 ? " página" : " páginas");
           if (record.withinSizeLimit === true) {
@@ -3632,6 +3729,25 @@
          */
         function downloadGeneratedPdf(record) {
           downloadBlob(record.blob, record.fileName);
+        }
+
+        /**
+         * Abre um PDF salvo para leitura, numa aba nova do navegador.
+         * Se o aparelho ou o aplicativo onde a página está aberta não
+         * liberar abrir a aba, baixa o arquivo em vez de não fazer nada.
+         * @param {GeneratedPdf} record - PDF a abrir.
+         */
+        function openGeneratedPdf(record) {
+          const url = URL.createObjectURL(record.blob);
+          const opened = window.open(url, "_blank");
+          if (!opened) {
+            URL.revokeObjectURL(url);
+            downloadGeneratedPdf(record);
+            showToast("Não deu para abrir aqui — baixei o PDF para você");
+            return;
+          }
+          // A aba nova precisa da URL viva para carregar; libera depois.
+          setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
         }
 
         /**
@@ -3723,7 +3839,7 @@
               // Cancelar a lista de compartilhamento não é erro: o PDF
               // continua salvo no histórico para tentar de novo depois.
               if (e && e.name === "AbortError") {
-                showToast("Envio cancelado — o PDF ficou salvo no histórico");
+                showToast("Envio cancelado — o PDF ficou salvo em Meus arquivos");
                 return;
               }
               // Qualquer outra falha (permissão do aplicativo, janela do
@@ -3752,6 +3868,177 @@
           return button;
         }
 
+
+        /* ----- Memória do aparelho: PDFs salvos entre aberturas -----
+         * “Meus arquivos” usa o IndexedDB, o banco de dados que todo
+         * navegador guarda no próprio aparelho. É o mesmo lugar onde os
+         * aplicativos web instalados (PWA) guardam os arquivos da pessoa:
+         * fechar e reabrir o scanner não apaga os PDFs, e nada sai do
+         * aparelho — nenhum servidor recebe documento algum.
+         *
+         * Se o ambiente bloquear o banco (aba anônima, aplicativo que
+         * embute a página sem essa permissão etc.), o scanner não quebra:
+         * a lista segue valendo enquanto o app estiver aberto e a tela
+         * de arquivos avisa que, naquele ambiente, não deu para guardar.
+         */
+        const PDF_STORE_DB_NAME = "scanner-de-documentos";
+        const PDF_STORE_NAME = "pdfs-salvos";
+        /** Promessa da abertura do banco (reaproveitada em toda operação). */
+        let pdfStorePromise = null;
+
+        /**
+         * Abre (ou cria, na primeira vez) o banco dos PDFs salvos.
+         * @returns {Promise<?IDBDatabase>} O banco, ou null se o ambiente
+         *   não liberar esse tipo de memória.
+         */
+        function openPdfStore() {
+          if (pdfStorePromise) return pdfStorePromise;
+          pdfStorePromise = new Promise(function (resolve) {
+            let request;
+            try {
+              if (!window.indexedDB) { resolve(null); return; }
+              request = window.indexedDB.open(PDF_STORE_DB_NAME, 1);
+            } catch (e) { resolve(null); return; }
+            request.onupgradeneeded = function () {
+              const db = request.result;
+              if (!db.objectStoreNames.contains(PDF_STORE_NAME)) {
+                db.createObjectStore(PDF_STORE_NAME, { keyPath: "id" });
+              }
+            };
+            request.onsuccess = function () { resolve(request.result); };
+            request.onerror = function () { resolve(null); };
+            request.onblocked = function () { resolve(null); };
+          });
+          return pdfStorePromise;
+        }
+
+        /**
+         * Roda uma operação simples (gravar, apagar, ler tudo) no banco.
+         * @param {string} mode - "readonly" ou "readwrite".
+         * @param {Function} run - Recebe a loja de objetos e devolve o
+         *   pedido (IDBRequest) da operação.
+         * @returns {Promise<*>} Resultado do pedido, ou null se não deu.
+         */
+        async function runPdfStoreOperation(mode, run) {
+          const db = await openPdfStore();
+          if (!db) return null;
+          return new Promise(function (resolve) {
+            let request;
+            try {
+              const transaction = db.transaction(PDF_STORE_NAME, mode);
+              request = run(transaction.objectStore(PDF_STORE_NAME));
+              transaction.oncomplete = function () {
+                resolve(request ? request.result : null);
+              };
+              transaction.onerror = function () { resolve(null); };
+              transaction.onabort = function () { resolve(null); };
+            } catch (e) { resolve(null); }
+          });
+        }
+
+        /**
+         * Pede ao navegador para tratar a memória do scanner como
+         * permanente, para ele não limpar os PDFs salvos sozinho quando
+         * o aparelho estiver com pouco espaço. É só um pedido: onde não
+         * é concedido, os arquivos continuam salvos do mesmo jeito.
+         */
+        function requestPersistentStorage() {
+          try {
+            if (navigator.storage && navigator.storage.persist &&
+                navigator.storage.persisted) {
+              navigator.storage.persisted().then(function (already) {
+                if (!already) return navigator.storage.persist();
+              }).catch(function () { /* segue sem */ });
+            }
+          } catch (e) { /* segue sem */ }
+        }
+
+        /**
+         * Guarda um PDF recém-gerado na memória do aparelho.
+         * @param {GeneratedPdf} record - PDF a guardar (o Blob vai junto).
+         */
+        async function persistGeneratedPdf(record) {
+          const saved = await runPdfStoreOperation("readwrite", function (store) {
+            return store.put({
+              id: record.id,
+              fileName: record.fileName,
+              blob: record.blob,
+              sizeBytes: record.sizeBytes,
+              pageCount: record.pageCount,
+              qualityLabel: record.qualityLabel,
+              createdAt: record.createdAt.getTime(),
+              withinSizeLimit: record.withinSizeLimit
+            });
+          });
+          if (saved === null) {
+            // Não deu para guardar neste ambiente: avisa na tela de
+            // arquivos, sem interromper o fluxo de gerar/enviar.
+            if (pdfPersistenceAvailable) {
+              pdfPersistenceAvailable = false;
+              renderGeneratedPdfHistory();
+            }
+            return;
+          }
+          requestPersistentStorage();
+        }
+
+        /**
+         * Apaga um PDF da memória do aparelho (exclusão ou limite da lista).
+         * @param {number} id - Id do PDF a apagar.
+         */
+        function deletePersistedPdf(id) {
+          runPdfStoreOperation("readwrite", function (store) {
+            return store.delete(id);
+          });
+        }
+
+        /**
+         * Ao abrir o aplicativo, traz de volta os PDFs salvos no aparelho
+         * e redesenha “Meus arquivos”. PDFs gerados enquanto o banco
+         * ainda carregava são mantidos e mesclados sem duplicar.
+         */
+        async function loadPersistedPdfs() {
+          const stored = await runPdfStoreOperation("readonly", function (store) {
+            return store.getAll();
+          });
+          pdfHistoryLoading = false;
+          if (!stored) {
+            pdfPersistenceAvailable = false;
+            renderGeneratedPdfHistory();
+            return;
+          }
+          const restored = stored
+            .filter(function (item) {
+              return item && item.blob && item.fileName;
+            })
+            .map(function (item) {
+              return {
+                id: item.id,
+                fileName: item.fileName,
+                blob: item.blob,
+                sizeBytes: item.sizeBytes || item.blob.size,
+                pageCount: item.pageCount || 1,
+                qualityLabel: item.qualityLabel || "",
+                createdAt: new Date(item.createdAt || Date.now()),
+                withinSizeLimit: item.withinSizeLimit
+              };
+            });
+          const knownIds = {};
+          generatedPdfs.forEach(function (r) { knownIds[r.id] = true; });
+          restored.forEach(function (r) {
+            if (!knownIds[r.id]) generatedPdfs.push(r);
+          });
+          generatedPdfs.sort(function (a, b) {
+            return b.createdAt.getTime() - a.createdAt.getTime();
+          });
+          const removedPdfs = generatedPdfs.splice(CONFIG.maxGeneratedPdfHistoryItems);
+          removedPdfs.forEach(function (old) { deletePersistedPdf(old.id); });
+          generatedPdfs.forEach(function (r) {
+            if (r.id >= nextPdfId) nextPdfId = r.id + 1;
+          });
+          renderGeneratedPdfHistory();
+        }
+
         /**
          * Redesenha o histórico de PDFs gerados a partir de `generatedPdfs`.
          * Nome e dados entram via textContent (nunca innerHTML), porque o
@@ -3770,11 +4057,34 @@
             ? generatedPdfs.filter(function (r) { return normalize(r.fileName).indexOf(query) !== -1; })
             : generatedPdfs;
           elementById("historyEmpty").style.display = visible.length ? "none" : "";
-          elementById("historyEmptyText").innerHTML = total && query
-            ? "Nenhum PDF com esse nome.<br />Confira a busca ou limpe o campo para ver todos."
-            : "Nenhum PDF gerado ainda.<br />Digitalize as páginas e gere o primeiro PDF.";
+          elementById("historyEmptyText").innerHTML = pdfHistoryLoading && !total
+            ? "Carregando os arquivos salvos neste aparelho…"
+            : total && query
+              ? "Nenhum arquivo com esse nome.<br />Confira a busca ou limpe o campo para ver todos."
+              : "Nenhum arquivo salvo ainda.<br />Digitalize as páginas e gere o primeiro PDF.";
+          elementById("historyNote").textContent = pdfPersistenceAvailable
+            ? "Todo PDF gerado entra aqui automaticamente, com nome, tamanho e data, e continua salvo neste aparelho ao fechar e reabrir o aplicativo. Eles só somem se você excluir aqui ou apagar os dados do navegador."
+            : "Neste ambiente não deu para guardar os PDFs na memória do aparelho, então eles ficam aqui só enquanto o aplicativo estiver aberto — baixe os que quiser guardar. Abrindo o scanner pelo ícone instalado ou pelo Chrome, os arquivos ficam salvos de verdade.";
           elementById("historyCount").textContent =
             total === 0 ? "nenhum PDF" : total === 1 ? "1 PDF" : total + " PDFs";
+          // Botão “Meus arquivos” da tela inicial e resumo da tela.
+          elementById("filesEntryCount").textContent = total;
+          elementById("filesEntryHint").textContent = pdfHistoryLoading && total === 0
+            ? "Carregando arquivos salvos…"
+            : total === 0
+              ? "Nenhum PDF salvo ainda"
+              : total === 1
+                ? "1 PDF salvo neste aparelho"
+                : total + " PDFs salvos neste aparelho";
+          const totalBytes = generatedPdfs.reduce(function (sum, r) {
+            return sum + r.sizeBytes;
+          }, 0);
+          elementById("filesTotalSize").textContent = total
+            ? formatFileSize(totalBytes) + " no total"
+            : "";
+          // O convite para escanear só aparece quando não há arquivo
+          // nenhum (na busca sem resultado, ele não faz sentido).
+          elementById("btnFilesScan").hidden = total !== 0 || pdfHistoryLoading;
           list.innerHTML = "";
 
           visible.forEach(function (record) {
@@ -3810,6 +4120,9 @@
             const actions = document.createElement("div");
             actions.className = "history-actions";
             actions.appendChild(createHistoryActionButton(
+              "Abrir", "Abrir " + record.fileName, "primary",
+              function () { openGeneratedPdf(record); }));
+            actions.appendChild(createHistoryActionButton(
               "Baixar", "Baixar " + record.fileName, "",
               function () { downloadGeneratedPdf(record); }));
             actions.appendChild(createHistoryActionButton(
@@ -3821,13 +4134,14 @@
                 function () { shareGeneratedPdf(record, false); }));
             }
             actions.appendChild(createHistoryActionButton(
-              "Excluir", "Excluir " + record.fileName + " do histórico", "danger",
+              "Excluir", "Excluir " + record.fileName + " de Meus arquivos", "danger",
               function () {
                 generatedPdfs = generatedPdfs.filter(function (item) {
                   return item.id !== record.id;
                 });
+                deletePersistedPdf(record.id);
                 renderGeneratedPdfHistory();
-                showToast("PDF removido do histórico");
+                showToast("PDF excluído de Meus arquivos");
               }));
 
             body.appendChild(info);
@@ -3856,7 +4170,7 @@
               showToast(record.withinSizeLimit === false
                 ? "PDF gerado com " + formatFileSize(record.sizeBytes) +
                   " — não coube em 1 MB; veja o aviso no painel"
-                : "PDF gerado e salvo no histórico • " + formatFileSize(record.sizeBytes));
+                : "PDF gerado e salvo em Meus arquivos • " + formatFileSize(record.sizeBytes));
             } catch (e) {
               showStatus("Algo deu errado ao gerar o PDF. Tente reduzir a qualidade ou remover alguma página.");
             } finally {
@@ -3965,6 +4279,8 @@
           elementById("pdfName").value = defaultPdfFileName(new Date());
           renderInterface();
           renderGeneratedPdfHistory();
+          // Traz de volta os PDFs guardados na memória do aparelho.
+          loadPersistedPdfs();
         }
 
         /* ==================================================================
@@ -4115,6 +4431,11 @@
         elementById("btnFabScan").addEventListener("click", function () { haptic(16); startCamera(); });
         elementById("btnAddPage").addEventListener("click", startCamera);
         elementById("btnGoPages").addEventListener("click", function () { showView("pages"); });
+        // Botões de acesso aos arquivos já criados (salvos na memória).
+        elementById("btnGoFiles").addEventListener("click", function () { haptic(10); showView("files"); });
+        elementById("btnGoFilesExport").addEventListener("click", function () { haptic(10); showView("files"); });
+        elementById("btnFilesBack").addEventListener("click", function () { showView("home"); });
+        elementById("btnFilesScan").addEventListener("click", function () { haptic(16); startCamera(); });
         elementById("btnGoExport").addEventListener("click", function () { showView("export"); });
         elementById("btnGoExport2").addEventListener("click", function () { showView("export"); });
 
