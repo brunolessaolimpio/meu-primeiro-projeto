@@ -10,7 +10,12 @@
   PDF com todas as páginas — tudo processado no próprio aparelho, sem enviar
   (visual e navegação inspirados nos scanners móveis mais usados, como o
   TapScanner: tema escuro azul, abas inferiores com botão central de
-  escanear, câmera e recorte em tela cheia; identidade e textos próprios)
+  escanear, câmera e recorte em tela cheia; identidade e textos próprios).
+  Feito preferencialmente para o celular, como um aplicativo: tela cheia
+  sem rolagem da página, abas com gesto de deslizar, botão voltar do
+  Android respeitado, vibração leve nos toques principais, tela de
+  abertura e instalação na tela inicial (manifesto + ícones em assets/).
+  No computador, ele aparece dentro de uma moldura de celular.
   nenhuma imagem para servidor algum. O PDF pode ser nomeado antes de gerar,
   comprimido para no máximo 1 MB, enviado pelo WhatsApp e fica salvo num
   histórico dentro do próprio app para baixar ou compartilhar depois.
@@ -32,6 +37,7 @@
       8. Editor de páginas ............. girar, ordenar, excluir, bordas
       9. Geração do PDF ................ montagem do arquivo PDF byte a byte
      10. Inicialização ................. ponto de partida do programa
+     11. Experiência de aplicativo ..... splash, voltar, gesto, instalação
 
   Convenções usadas no código:
     - Comentários e textos da interface em português; nomes de variáveis e
@@ -51,8 +57,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#0b0e14" />
+    <!-- Instalável como aplicativo (PWA): manifesto e ícones em assets/.
+         No Android/Chrome aparece "Instalar aplicativo"; no iPhone/Safari,
+         "Adicionar à Tela de Início". Instalado, abre em tela cheia, sem
+         barra de endereço, igual a um app da loja. -->
+    <link rel="manifest" href="assets/manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="192x192" href="data:image/png;base64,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" />
+    <link rel="apple-touch-icon" href="data:image/png;base64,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" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Scanner" />
     <meta name="description" content="Digitalize documentos com a câmera do celular, posicione as bordas manualmente arrastando os cantos e gere o PDF no próprio aparelho." />
-    <link rel="icon" href="data:," />
     <title>Scanner de Documentos</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -85,35 +101,68 @@
         --whatsapp: #1faa55;
         --shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
         --radius: 18px;
-        --app-width: 680px;
+        --app-width: 480px;
         --nav-height: 74px;
       }
-      * { box-sizing: border-box; }
-      html { -webkit-text-size-adjust: 100%; }
+      * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+      html { -webkit-text-size-adjust: 100%; height: 100%; }
       body {
-        margin: 0; background: var(--bg-outer); color: var(--ink);
+        margin: 0; height: 100dvh; overflow: hidden;
+        display: flex; align-items: center; justify-content: center;
+        background:
+          radial-gradient(560px 380px at 18% 8%, rgba(43, 140, 255, 0.16), transparent 65%),
+          radial-gradient(520px 420px at 86% 92%, rgba(14, 165, 164, 0.10), transparent 65%),
+          var(--bg-outer);
+        color: var(--ink);
         font-family: "Roboto", system-ui, -apple-system, "Segoe UI", sans-serif;
+        /* Sem "puxar para atualizar" nem rolagem elástica da página:
+           quem rola é só o miolo de cada aba, como num aplicativo. */
+        overscroll-behavior: none;
       }
-      body.edge-editing { overflow: hidden; }
       button, select, input { font: inherit; color: inherit; }
-      button { cursor: pointer; }
+      button, label.quick-btn { cursor: pointer; touch-action: manipulation; }
+      img { -webkit-user-drag: none; user-select: none; -webkit-touch-callout: none; }
       button:disabled { cursor: not-allowed; opacity: 0.42; }
       :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
       .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-      /* Coluna do aplicativo: no celular ocupa a tela; no computador fica
-         centrada como um aparelho, igual ao app de referência. */
+      /* Casca do aplicativo: no celular ocupa a tela inteira; no
+         computador vira um aparelho centrado (moldura de celular), porque
+         o uso pensado é no telefone, como o app de referência. */
       .app {
-        max-width: var(--app-width); margin: 0 auto; min-height: 100dvh;
-        background: var(--bg); position: relative;
-        border-left: 1px solid var(--line); border-right: 1px solid var(--line);
+        width: min(100%, var(--app-width)); height: 100dvh;
+        background: var(--bg); position: relative; overflow: hidden;
+        display: flex; flex-direction: column;
+        user-select: none; -webkit-touch-callout: none;
       }
+      .app input, .app select { user-select: text; }
+      @media (min-width: 760px) and (min-height: 700px) {
+        .app {
+          width: 430px; height: min(932px, calc(100dvh - 44px));
+          border: 1px solid #2c364c; border-radius: 40px;
+          box-shadow: 0 34px 90px rgba(0, 0, 0, 0.65), 0 0 0 10px #11151f, 0 0 0 11px #2c364c;
+        }
+      }
+      /* Tela de abertura, como a dos aplicativos: some sozinha. */
+      .splash {
+        position: absolute; inset: 0; z-index: 120; background: var(--bg);
+        display: none; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+      }
+      .splash.show { display: flex; animation: splashOut 0.45s ease 0.85s forwards; }
+      .splash img { width: 104px; height: 104px; border-radius: 26px; box-shadow: 0 18px 44px rgba(43, 140, 255, 0.45); animation: splashIn 0.5s ease both; }
+      .splash strong { font-size: 1.3rem; letter-spacing: -0.01em; }
+      .splash span { color: var(--muted); font-size: 0.92rem; margin-top: -10px; }
+      .splash-bar { width: 132px; height: 4px; border-radius: 99px; background: var(--surface-3); overflow: hidden; margin-top: 10px; }
+      .splash-bar i { display: block; height: 100%; width: 45%; border-radius: 99px; background: var(--accent); animation: splashLoad 0.8s ease-in-out infinite alternate; }
+      @keyframes splashIn { from { opacity: 0; transform: scale(0.86) translateY(10px); } to { opacity: 1; transform: none; } }
+      @keyframes splashLoad { from { transform: translateX(-60%); } to { transform: translateX(190%); } }
+      @keyframes splashOut { to { opacity: 0; visibility: hidden; } }
 
       /* ----- Barra superior ----- */
       .appbar {
-        position: sticky; top: 0; z-index: 40;
+        flex: 0 0 auto; z-index: 40;
         display: flex; align-items: center; gap: 12px;
-        padding: 12px 16px;
+        padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 12px;
         background: rgba(11, 14, 20, 0.92); backdrop-filter: blur(12px);
         border-bottom: 1px solid var(--line);
       }
@@ -132,16 +181,66 @@
       }
 
       /* ----- Telas (abas) ----- */
-      main { padding: 18px 16px calc(var(--nav-height) + 44px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))); }
+      /* Só o miolo rola (a barra superior e a inferior ficam paradas,
+         como num app); a posição de rolagem de cada aba é lembrada. */
+      main {
+        flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch; scrollbar-width: none;
+        padding: 18px 16px 48px;
+      }
+      main::-webkit-scrollbar { display: none; }
       .view { display: none; }
-      .view.active { display: block; }
+      .view.active { display: block; animation: viewInRight 0.24s ease both; }
+      main[data-dir="back"] .view.active { animation-name: viewInLeft; }
+      @keyframes viewInRight { from { opacity: 0; transform: translateX(26px); } to { opacity: 1; transform: none; } }
+      @keyframes viewInLeft { from { opacity: 0; transform: translateX(-26px); } to { opacity: 1; transform: none; } }
+      /* Busca de documentos, como na tela inicial do app de referência. */
+      .search-bar { position: relative; margin: 0 0 14px; }
+      .search-bar svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+      .search-bar input {
+        width: 100%; min-height: 50px; padding: 0 16px 0 44px; font-size: 1rem;
+        border: 1.5px solid var(--line); border-radius: 999px;
+        background: var(--surface); color: var(--ink);
+      }
+      .search-bar input::placeholder { color: var(--muted); }
+      .feature-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 2px; }
+      .feature-chips span {
+        font-size: 0.78rem; font-weight: 600; color: #8fc2ff;
+        background: var(--accent-soft); border-radius: 999px; padding: 6px 11px;
+      }
+      /* Cartão "instale como aplicativo" (some quando já está instalado). */
+      .install-banner {
+        display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 16px 0 0;
+        padding: 14px; border-radius: var(--radius);
+        background: linear-gradient(135deg, rgba(43, 140, 255, 0.22), rgba(14, 165, 164, 0.14));
+        border: 1px solid rgba(43, 140, 255, 0.45);
+      }
+      .install-banner[hidden] { display: none; }
+      .install-banner img { width: 46px; height: 46px; border-radius: 12px; flex: 0 0 auto; }
+      .install-banner .t { font-weight: 800; font-size: 0.98rem; }
+      .install-banner .s { color: var(--muted); font-size: 0.84rem; line-height: 1.4; margin-top: 2px; }
+      .install-banner .grow { flex: 1 1 170px; min-width: 0; }
+      .install-banner .install-go { margin-left: auto; }
+      .install-go {
+        flex: 0 0 auto; min-height: 46px; padding: 0 18px; border: 0; border-radius: 999px;
+        background: var(--accent); color: #fff; font-weight: 800;
+      }
+      .install-x {
+        flex: 0 0 auto; width: 38px; height: 38px; border: 0; border-radius: 50%;
+        background: rgba(255, 255, 255, 0.08); color: var(--muted); font-size: 1rem;
+      }
       .screen-title { margin: 2px 0 4px; font-size: 1.55rem; font-weight: 900; letter-spacing: -0.02em; }
       .screen-sub { margin: 0 0 18px; color: var(--muted); font-size: 0.94rem; line-height: 1.45; }
       .section-title { margin: 24px 2px 12px; font-size: 1.02rem; font-weight: 700; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 
       /* ----- Ações rápidas da tela inicial ----- */
-      .quick-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-      @media (max-width: 420px) { .quick-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+      .quick-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
+      @media (max-width: 420px) {
+        .quick-btn { min-height: 96px; padding: 13px 4px 10px; gap: 6px; }
+        .quick-btn .q-icon { width: 44px; height: 44px; border-radius: 14px; }
+        .quick-btn .t { font-size: 0.79rem; letter-spacing: -0.01em; white-space: nowrap; }
+        .quick-btn .s { display: none; }
+      }
       .quick-btn {
         display: flex; flex-direction: column; align-items: center; gap: 8px;
         min-height: 108px; padding: 16px 8px 12px; text-align: center;
@@ -204,8 +303,8 @@
 
       /* Avisos e planos B (câmera bloqueada, próxima página, envio) */
       .status {
-        display: none; position: fixed; z-index: 65; top: 78px; left: 50%;
-        transform: translateX(-50%); width: min(calc(var(--app-width) - 24px), calc(100vw - 24px));
+        display: none; position: absolute; z-index: 65;
+        top: calc(78px + env(safe-area-inset-top, 0px)); left: 12px; right: 12px;
         padding: 13px 16px; border-radius: 14px; font-size: 0.93rem; line-height: 1.45;
         background: #3a1d22; color: #ffd9d4; border: 1px solid rgba(255, 122, 110, 0.5);
         box-shadow: var(--shadow);
@@ -318,9 +417,9 @@
       /* ----- Tela de recorte manual (tela cheia, como no TapScanner) ----- */
       #edgeWrap[hidden] { display: none; }
       #edgeWrap {
-        position: fixed; inset: 0; z-index: 80; background: #000;
+        position: absolute; inset: 0; z-index: 80; background: #000;
         display: flex; flex-direction: column;
-        max-width: var(--app-width); margin: 0 auto;
+        padding-top: env(safe-area-inset-top, 0px);
       }
       .edge-topbar {
         display: flex; align-items: center; gap: 10px; padding: 14px 16px 8px;
@@ -357,9 +456,8 @@
       /* ----- Câmera em tela cheia ----- */
       .camera { display: none; }
       .camera.open {
-        position: fixed; inset: 0; z-index: 70; background: #000;
+        position: absolute; inset: 0; z-index: 70; background: #000;
         display: flex; flex-direction: column;
-        max-width: var(--app-width); margin: 0 auto;
       }
       .cam-stage { position: relative; flex: 1; min-height: 0; background: #000; overflow: hidden; }
       .cam-stage video { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -459,14 +557,22 @@
       .segmented { display: flex; flex: 0 0 auto; padding: 4px; gap: 4px; background: var(--surface-2); border: 1.5px solid var(--line); border-radius: 999px; }
       .segmented button { min-height: 46px; padding: 0 20px; border: 0; border-radius: 999px; background: transparent; font-weight: 700; font-size: 0.95rem; color: var(--muted); }
       .segmented button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+      .install-panel { margin-top: 16px; display: flex; gap: 14px; align-items: flex-start; }
+      .install-panel img { width: 54px; height: 54px; border-radius: 14px; flex: 0 0 auto; }
+      .install-panel .grow { flex: 1; min-width: 0; }
+      .install-panel p { margin: 5px 0 0; color: var(--muted); font-size: 0.9rem; line-height: 1.5; }
+      .install-btn {
+        margin-top: 13px; min-height: 50px; padding: 0 20px; border: 0; border-radius: 14px;
+        background: var(--accent); color: #fff; font-weight: 800; font-size: 0.97rem;
+        display: inline-flex; align-items: center; gap: 9px;
+      }
       .tips { margin-top: 16px; }
       .tips ol { margin: 0; padding-left: 1.25rem; color: var(--muted); line-height: 1.65; font-size: 0.94rem; }
       .tips li::marker { color: var(--accent); font-weight: 700; }
 
       /* ----- Barra de navegação inferior com botão central ----- */
       .bottom-nav {
-        position: fixed; z-index: 50; bottom: 0; left: 50%; transform: translateX(-50%);
-        width: min(var(--app-width), 100%);
+        position: relative; flex: 0 0 auto; z-index: 50;
         display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
         background: rgba(13, 17, 26, 0.97); backdrop-filter: blur(12px);
         border-top: 1px solid var(--line);
@@ -497,7 +603,7 @@
       .fab-label { font-size: 0.72rem; font-weight: 700; color: var(--accent); }
 
       .toast {
-        position: fixed; left: 50%;
+        position: absolute; left: 50%;
         bottom: calc(var(--nav-height) + 30px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
         transform: translate(-50%, 16px);
         background: #eef3fb; color: #0b0e14;
@@ -514,6 +620,15 @@
   </head>
   <body>
     <div class="app">
+      <!-- Tela de abertura (splash), como a dos aplicativos: aparece por
+           um instante e some sozinha; tocar nela também fecha. -->
+      <div class="splash" id="splash" aria-hidden="true">
+        <img src="data:image/png;base64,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" alt="" />
+        <strong>Scanner de Documentos</strong>
+        <span>Digitalize, ajuste e exporte em PDF</span>
+        <span class="splash-bar"><i></i></span>
+      </div>
+
       <!-- Barra superior do aplicativo. -->
       <header class="appbar">
         <span class="appbar-icon" aria-hidden="true">
@@ -526,11 +641,17 @@
         <span class="count-badge" id="appbarCount">0 pág.</span>
       </header>
 
-      <main>
+      <main id="mainScroll" data-dir="forward">
         <!-- ============ Tela: Documentos (inicial) ============ -->
         <section class="view active" id="viewHome" aria-label="Documentos">
           <h1 class="screen-title">Meus documentos</h1>
           <p class="screen-sub">Escaneie o papel, posicione as bordas com o dedo e gere um único PDF — sem assinatura e sem marca d'água.</p>
+
+          <div class="search-bar">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <label class="sr-only" for="docSearch">Buscar documento ou PDF</label>
+            <input type="search" id="docSearch" placeholder="Buscar documento ou PDF" autocomplete="off" />
+          </div>
 
           <!-- Ações rápidas, como na tela inicial do app de referência:
                câmera embutida, câmera do aparelho, galeria e exportar. -->
@@ -558,6 +679,22 @@
           </div>
           <input class="sr-only" id="inputPhoto" type="file" accept="image/*" capture="environment" />
           <input class="sr-only" id="inputGallery" type="file" accept="image/*" multiple />
+
+          <div class="feature-chips" aria-hidden="true">
+            <span>Foto no Original</span><span>Bordas manuais</span><span>PDF até 1 MB</span><span>Sem marca d'água</span>
+          </div>
+
+          <!-- Convite para instalar na tela inicial; some quando o app já
+               está instalado ou quando a pessoa fecha o cartão. -->
+          <div class="install-banner" id="installBanner" hidden>
+            <img src="data:image/png;base64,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" alt="" />
+            <span class="grow">
+              <span class="t">Use como aplicativo</span>
+              <span class="s" style="display:block">Instale na tela inicial: abre em tela cheia, com ícone próprio, igual a um app da loja.</span>
+            </span>
+            <button class="install-go" id="btnInstallBanner" type="button">Instalar</button>
+            <button class="install-x" id="btnInstallDismiss" type="button" aria-label="Fechar convite de instalação">✕</button>
+          </div>
 
           <!-- Plano B quando a câmera embutida é bloqueada sem pedir permissão. -->
           <div class="camera-fallback" id="cameraFallback" aria-live="polite">
@@ -594,7 +731,7 @@
           <p class="history-note">Todo PDF que você gerar fica salvo aqui automaticamente, com nome e tamanho, para baixar ou enviar depois. Os arquivos ficam guardados neste aparelho enquanto esta página estiver aberta — baixe os que quiser manter.</p>
           <div class="empty" id="historyEmpty">
             <div class="doc-art" aria-hidden="true"></div>
-            <p>Nenhum PDF gerado ainda.<br />Digitalize as páginas e gere o primeiro PDF.</p>
+            <p id="historyEmptyText">Nenhum PDF gerado ainda.<br />Digitalize as páginas e gere o primeiro PDF.</p>
           </div>
           <div class="history-list" id="historyList"></div>
 
@@ -670,37 +807,7 @@
                 <p class="edge-status" id="edgeStatus"><span class="dot" aria-hidden="true"></span><span id="edgeStatusText"></span></p>
               </div>
 
-              <!-- Recorte manual em tela cheia: arrastar os cantos azuis. -->
-              <div id="edgeWrap" hidden>
-                <div class="edge-topbar">
-                  <h3 class="edge-title" id="edgeTitle">Posicione as bordas</h3>
-                  <button class="edge-cancel" id="btnEdgeCancel" type="button">Cancelar</button>
-                </div>
-                <p class="edge-subtitle" id="edgeSubtitle">Arraste os cantos azuis até as pontas do documento. As bolinhas brancas movem cada lateral inteira, e arrastar pelo meio move o contorno todo.</p>
-                <div class="edge-stage" id="edgeStage">
-                  <img id="edgeImg" alt="Foto original da página, com os cantos do documento marcados" />
-                  <div class="edge-overlay" id="edgeOverlay">
-                    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-                      <path class="shade" id="edgeShade" d="" />
-                      <polygon class="outline" id="edgePoly" points="" />
-                    </svg>
-                    <span class="handle side" data-side="0" aria-hidden="true"></span>
-                    <span class="handle side" data-side="1" aria-hidden="true"></span>
-                    <span class="handle side" data-side="2" aria-hidden="true"></span>
-                    <span class="handle side" data-side="3" aria-hidden="true"></span>
-                    <span class="handle" data-corner="0" aria-hidden="true"></span>
-                    <span class="handle" data-corner="1" aria-hidden="true"></span>
-                    <span class="handle" data-corner="2" aria-hidden="true"></span>
-                    <span class="handle" data-corner="3" aria-hidden="true"></span>
-                  </div>
-                </div>
-                <p class="edge-hint">Ao aplicar, a perspectiva é corrigida e o fundo fora das bordas sai da página.</p>
-                <div class="edge-actions">
-                  <button class="tool-btn" id="btnEdgeAuto" type="button">Detectar</button>
-                  <button class="tool-btn" id="btnEdgeFull" type="button">Imagem inteira</button>
-                  <button class="tool-btn edge-apply" id="btnEdgeApply" type="button">Aplicar bordas</button>
-                </div>
-              </div>
+
             </div>
           </section>
         </section>
@@ -787,6 +894,18 @@
             </div>
           </div>
 
+          <section class="panel install-panel" aria-label="Instalar como aplicativo">
+            <img src="data:image/png;base64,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" alt="" />
+            <div class="grow">
+              <h2>Instalar no celular</h2>
+              <p id="installHint">Adicione o scanner à tela inicial para abrir em tela cheia, com ícone próprio — como um aplicativo da loja, sem precisar procurar o endereço.</p>
+              <button class="install-btn" id="btnInstall" type="button">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 19h16"/></svg>
+                Instalar aplicativo
+              </button>
+            </div>
+          </section>
+
           <section class="panel tips" aria-label="Dicas para uma boa digitalização">
             <div class="panel-head"><h2>Para sair legível</h2></div>
             <ol>
@@ -841,6 +960,38 @@
         </div>
       </section>
 
+      <!-- Recorte manual em tela cheia: arrastar os cantos azuis. -->
+      <div id="edgeWrap" hidden>
+        <div class="edge-topbar">
+          <h3 class="edge-title" id="edgeTitle">Posicione as bordas</h3>
+          <button class="edge-cancel" id="btnEdgeCancel" type="button">Cancelar</button>
+        </div>
+        <p class="edge-subtitle" id="edgeSubtitle">Arraste os cantos azuis até as pontas do documento. As bolinhas brancas movem cada lateral inteira, e arrastar pelo meio move o contorno todo.</p>
+        <div class="edge-stage" id="edgeStage">
+          <img id="edgeImg" alt="Foto original da página, com os cantos do documento marcados" />
+          <div class="edge-overlay" id="edgeOverlay">
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              <path class="shade" id="edgeShade" d="" />
+              <polygon class="outline" id="edgePoly" points="" />
+            </svg>
+            <span class="handle side" data-side="0" aria-hidden="true"></span>
+            <span class="handle side" data-side="1" aria-hidden="true"></span>
+            <span class="handle side" data-side="2" aria-hidden="true"></span>
+            <span class="handle side" data-side="3" aria-hidden="true"></span>
+            <span class="handle" data-corner="0" aria-hidden="true"></span>
+            <span class="handle" data-corner="1" aria-hidden="true"></span>
+            <span class="handle" data-corner="2" aria-hidden="true"></span>
+            <span class="handle" data-corner="3" aria-hidden="true"></span>
+          </div>
+        </div>
+        <p class="edge-hint">Ao aplicar, a perspectiva é corrigida e o fundo fora das bordas sai da página.</p>
+        <div class="edge-actions">
+          <button class="tool-btn" id="btnEdgeAuto" type="button">Detectar</button>
+          <button class="tool-btn" id="btnEdgeFull" type="button">Imagem inteira</button>
+          <button class="tool-btn edge-apply" id="btnEdgeApply" type="button">Aplicar bordas</button>
+        </div>
+      </div>
+
       <!-- Faixa de erro/orientação (fixa, visível em qualquer tela). -->
       <div class="status" id="status" role="alert"></div>
 
@@ -870,10 +1021,10 @@
           Ferramentas
         </button>
       </nav>
-    </div>
 
-    <!-- Aviso flutuante; aria-live faz leitores de tela anunciarem a mensagem. -->
-    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+      <!-- Aviso flutuante; aria-live faz leitores de tela anunciarem a mensagem. -->
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    </div>
 
     <script>
       /*
@@ -1077,13 +1228,71 @@
           if (msg) { s.textContent = msg; s.classList.add("show"); }
           else { s.textContent = ""; s.classList.remove("show"); }
         }
+        /** Ordem das abas na barra inferior (para gesto e animação). */
+        const VIEW_ORDER = ["home", "pages", "export", "tools"];
+        /** Posição de rolagem lembrada de cada aba, como num aplicativo. */
+        const viewScrollPositions = { home: 0, pages: 0, export: 0, tools: 0 };
+        /** True quando a troca de tela veio do botão voltar do aparelho. */
+        let navigatingFromHistory = false;
+        /** True quando nós mesmos pedimos history.back() para sincronizar. */
+        let suppressNextPopState = false;
+
+        /**
+         * Vibração curtinha de confirmação, como nos aplicativos.
+         * Só funciona no celular (e nem todos os navegadores liberam);
+         * onde não funciona, simplesmente não acontece nada.
+         * @param {number} [ms] - Duração em milissegundos.
+         */
+        function haptic(ms) {
+          try { if (navigator.vibrate) navigator.vibrate(ms || 12); } catch (e) { /* sem vibração */ }
+        }
+
+        /**
+         * Registra uma camada em tela cheia (câmera ou bordas) no histórico,
+         * para o botão voltar do Android fechar a camada em vez de sair
+         * do aplicativo — o comportamento esperado de um app.
+         * @param {string} layer - "camera" ou "edges".
+         */
+        function pushLayerHistory(layer) {
+          try {
+            const state = history.state || {};
+            if (state.layer !== layer) {
+              history.pushState({ view: currentView, layer: layer }, "");
+            }
+          } catch (e) { /* ambiente sem histórico: segue sem */ }
+        }
+        /**
+         * Quando a camada fecha pelo toque (não pelo voltar), consome a
+         * entrada que ela tinha criado no histórico, para o próximo
+         * "voltar" não cair num estado fantasma.
+         * @param {string} layer - "camera" ou "edges".
+         */
+        function syncLayerHistory(layer) {
+          try {
+            if (history.state && history.state.layer === layer) {
+              suppressNextPopState = true;
+              history.back();
+            }
+          } catch (e) { /* idem */ }
+        }
+
         /**
          * Troca a tela visível (Documentos, Páginas, Exportar, Ferramentas),
          * como as abas da barra inferior do app de referência. A câmera e o
          * recorte manual são camadas em tela cheia por cima das telas.
+         * A troca desliza na direção da aba, lembra a rolagem de cada tela
+         * e entra no histórico, para o botão voltar do aparelho funcionar
+         * como num aplicativo.
          * @param {string} name - "home", "pages", "export" ou "tools".
          */
         function showView(name) {
+          const main = elementById("mainScroll");
+          const previous = currentView;
+          if (previous !== name) {
+            viewScrollPositions[previous] = main.scrollTop;
+            main.setAttribute("data-dir",
+              VIEW_ORDER.indexOf(name) < VIEW_ORDER.indexOf(previous) ? "back" : "forward");
+          }
           currentView = name;
           const views = { home: "viewHome", pages: "viewPages", export: "viewExport", tools: "viewTools" };
           Object.keys(views).forEach(function (key) {
@@ -1095,7 +1304,10 @@
             if (active) btn.setAttribute("aria-current", "page");
             else btn.removeAttribute("aria-current");
           });
-          window.scrollTo(0, 0);
+          main.scrollTop = viewScrollPositions[name] || 0;
+          if (!navigatingFromHistory && previous !== name) {
+            try { history.pushState({ view: name }, ""); } catch (e) { /* sem histórico */ }
+          }
         }
 
         /**
@@ -2418,6 +2630,9 @@
           let video = elementById("video");
           video.srcObject = stream;
           elementById("camera").classList.add("open");
+          pushLayerHistory("camera");
+          haptic(18);
+          requestScreenWakeLock();
           try { await video.play(); } catch (e) { /* autoplay mudo costuma funcionar */ }
           updateTorchButton();
           startLiveDetection();
@@ -2471,7 +2686,28 @@
          * Fecha a câmera e libera o aparelho (para todas as trilhas).
          * Importante para o indicador de câmera do sistema apagar de verdade.
          */
+        /* Trava de tela acesa enquanto a câmera está aberta: escanear
+           várias páginas não pode deixar a tela apagar no meio. */
+        let screenWakeLock = null;
+        function requestScreenWakeLock() {
+          try {
+            if (navigator.wakeLock && navigator.wakeLock.request) {
+              navigator.wakeLock.request("screen").then(function (lock) {
+                screenWakeLock = lock;
+              }).catch(function () { /* aparelho não liberou: segue sem */ });
+            }
+          } catch (e) { /* idem */ }
+        }
+        function releaseScreenWakeLock() {
+          try { if (screenWakeLock) screenWakeLock.release(); } catch (e) { /* idem */ }
+          screenWakeLock = null;
+        }
+        document.addEventListener("visibilitychange", function () {
+          if (document.visibilityState === "visible" && stream) requestScreenWakeLock();
+        });
+
         function stopCamera() {
+          releaseScreenWakeLock();
           stopLiveDetection();
           if (stream) {
             stream.getTracks().forEach(function (t) { t.stop(); });
@@ -2610,9 +2846,13 @@
           hideNextPageBar();
           scrollToEditor();
         });
-        elementById("btnCloseCam").addEventListener("click", stopCamera);
+        elementById("btnCloseCam").addEventListener("click", function () {
+          stopCamera();
+          syncLayerHistory("camera");
+        });
         elementById("btnDoneCam").addEventListener("click", function () {
           stopCamera();
+          syncLayerHistory("camera");
           if (pages.length) scrollToEditor();
           else showView("home");
         });
@@ -2636,6 +2876,7 @@
           canvas.width = video.videoWidth;
           canvas.height = video.videoHeight;
           canvas.getContext("2d").drawImage(video, 0, 0);
+          haptic(28);
           let flash = elementById("camFlash");
           flash.classList.remove("go");
           void flash.offsetWidth;
@@ -2832,7 +3073,7 @@
           showView("pages");
           elementById("previewWrap").hidden = true;
           elementById("edgeWrap").hidden = false;
-          document.body.classList.add("edge-editing");
+          pushLayerHistory("edges");
           let img = elementById("edgeImg");
           img.onload = drawEdgeOverlay;
           img.src = page.origSrc;
@@ -2849,7 +3090,9 @@
           edgeQuad = null;
           elementById("edgeWrap").hidden = true;
           elementById("previewWrap").hidden = false;
-          document.body.classList.remove("edge-editing");
+          // Se a fila manual abrir outra página em seguida, a camada
+          // continua; só sincroniza o histórico quando ela fecha de vez.
+          setTimeout(function () { if (!editingEdges) syncLayerHistory("edges"); }, 0);
         }
         /**
          * Coloca páginas recém-adicionadas na fila do ajuste manual e já
@@ -2959,6 +3202,7 @@
             page.quadSource = "manual";
           }
           exitEdgeEditing();
+          haptic(20);
           await refreshPageFromOriginal(page);
           showToast(isFull ? "Página com a imagem inteira" : "Bordas aplicadas — perspectiva corrigida");
           // Se esta página veio da fila manual, abre a próxima (ou volta
@@ -3516,12 +3760,24 @@
         function renderGeneratedPdfHistory() {
           const list = elementById("historyList");
           const total = generatedPdfs.length;
-          elementById("historyEmpty").style.display = total ? "none" : "";
+          // Busca da tela inicial: filtra pelo nome, ignorando acentos.
+          const normalize = function (text) {
+            return String(text || "").toLowerCase()
+              .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+          };
+          const query = normalize(elementById("docSearch").value).trim();
+          const visible = query
+            ? generatedPdfs.filter(function (r) { return normalize(r.fileName).indexOf(query) !== -1; })
+            : generatedPdfs;
+          elementById("historyEmpty").style.display = visible.length ? "none" : "";
+          elementById("historyEmptyText").innerHTML = total && query
+            ? "Nenhum PDF com esse nome.<br />Confira a busca ou limpe o campo para ver todos."
+            : "Nenhum PDF gerado ainda.<br />Digitalize as páginas e gere o primeiro PDF.";
           elementById("historyCount").textContent =
             total === 0 ? "nenhum PDF" : total === 1 ? "1 PDF" : total + " PDFs";
           list.innerHTML = "";
 
-          generatedPdfs.forEach(function (record) {
+          visible.forEach(function (record) {
             const item = document.createElement("article");
             item.className = "history-item";
             const icon = document.createElement("span");
@@ -3711,11 +3967,152 @@
           renderGeneratedPdfHistory();
         }
 
+        /* ==================================================================
+         * 11. Experiência de aplicativo no celular
+         * ==================================================================
+         * Tela de abertura, botão voltar do Android, gesto de deslizar
+         * entre as abas e instalação na tela inicial — os comportamentos
+         * que fazem a página se comportar como o app de referência.
+         */
+
+        /* Tela de abertura: some sozinha (animação CSS) e sai do caminho. */
+        (function setupSplash() {
+          const splash = elementById("splash");
+          const dismiss = function () { if (splash.parentNode) splash.remove(); };
+          // Como nos aplicativos: a tela de abertura aparece ao abrir
+          // pelo ícone instalado; no navegador, a página abre direto.
+          if (!isRunningAsApp()) { dismiss(); return; }
+          splash.classList.add("show");
+          splash.addEventListener("click", dismiss);
+          setTimeout(dismiss, 1500);
+        })();
+
+        /* Botão voltar: fecha a camada aberta ou volta de aba, como num app. */
+        try { history.replaceState({ view: "home" }, ""); } catch (e) { /* sem histórico */ }
+        window.addEventListener("popstate", function (event) {
+          if (suppressNextPopState) { suppressNextPopState = false; return; }
+          if (elementById("camera").classList.contains("open")) { stopCamera(); return; }
+          if (editingEdges) {
+            exitEdgeEditing();
+            advanceManualEdgeFlow();
+            return;
+          }
+          const target = event.state && event.state.view ? event.state.view : "home";
+          navigatingFromHistory = true;
+          showView(target);
+          navigatingFromHistory = false;
+        });
+
+        /* Deslizar o dedo para o lado troca de aba (sem brigar com a
+           rolagem vertical nem com a câmera/bordas em tela cheia). */
+        (function setupSwipeNavigation() {
+          const main = elementById("mainScroll");
+          let startX = 0, startY = 0, tracking = false;
+          main.addEventListener("touchstart", function (e) {
+            if (e.touches.length !== 1) { tracking = false; return; }
+            const t = e.touches[0];
+            const tag = (e.target.tagName || "").toLowerCase();
+            // Não rouba o gesto de campos nem das bordas da tela (onde o
+            // Android usa o deslize para "voltar").
+            tracking = tag !== "input" && tag !== "select" && tag !== "textarea" &&
+              t.clientX > 26 && t.clientX < window.innerWidth - 26;
+            startX = t.clientX; startY = t.clientY;
+          }, { passive: true });
+          main.addEventListener("touchend", function (e) {
+            if (!tracking) return;
+            tracking = false;
+            const t = e.changedTouches[0];
+            const dx = t.clientX - startX, dy = t.clientY - startY;
+            if (Math.abs(dx) < 82 || Math.abs(dx) < Math.abs(dy) * 1.7) return;
+            const idx = VIEW_ORDER.indexOf(currentView);
+            const next = dx < 0 ? idx + 1 : idx - 1;
+            if (next < 0 || next >= VIEW_ORDER.length) return;
+            e.preventDefault(); // não dispara o toque no botão embaixo do dedo
+            haptic(10);
+            showView(VIEW_ORDER[next]);
+          }, { passive: false });
+        })();
+
+        /* Instalação na tela inicial (PWA). O Chrome/Android avisa pelo
+           evento beforeinstallprompt quando dá para instalar com um toque;
+           no iPhone o caminho é manual (Compartilhar > Tela de Início) e
+           as instruções aparecem no cartão e nas Ferramentas. */
+        let deferredInstallPrompt = null;
+        let installBannerDismissed = false;
+        function isRunningAsApp() {
+          return window.matchMedia("(display-mode: standalone)").matches ||
+            window.matchMedia("(display-mode: fullscreen)").matches ||
+            window.navigator.standalone === true;
+        }
+        function isAppleMobile() {
+          return /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+            (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+        }
+        function isMobileDevice() {
+          return isAppleMobile() || /android/i.test(navigator.userAgent) ||
+            window.matchMedia("(pointer: coarse)").matches;
+        }
+        function updateInstallUi() {
+          const banner = elementById("installBanner");
+          const hint = elementById("installHint");
+          const btn = elementById("btnInstall");
+          if (isRunningAsApp()) {
+            banner.hidden = true;
+            hint.textContent = "Você já está usando o scanner como aplicativo, em tela cheia. É só tocar no ícone na tela inicial para abrir.";
+            btn.hidden = true;
+            return;
+          }
+          btn.hidden = false;
+          banner.hidden = installBannerDismissed ||
+            !(deferredInstallPrompt || isMobileDevice());
+          hint.textContent = deferredInstallPrompt
+            ? "Toque em Instalar aplicativo e confirme: o ícone aparece na tela inicial e o scanner abre em tela cheia, como um app da loja."
+            : isAppleMobile()
+              ? "No iPhone: toque em Compartilhar (o quadrado com a seta) e depois em \u201cAdicionar à Tela de Início\u201d. O ícone aparece junto dos outros aplicativos."
+              : "No Android: toque no menu de três pontinhos do Chrome e escolha \u201cInstalar aplicativo\u201d ou \u201cAdicionar à tela inicial\u201d. O ícone aparece junto dos outros aplicativos.";
+        }
+        async function requestInstall() {
+          haptic(14);
+          if (deferredInstallPrompt) {
+            deferredInstallPrompt["prompt"](); // convite de instalação do Chrome
+            try { await deferredInstallPrompt.userChoice; } catch (e) { /* pessoa desistiu */ }
+            deferredInstallPrompt = null;
+            updateInstallUi();
+            return;
+          }
+          // Sem o convite automático, mostra o caminho manual do aparelho.
+          showView("tools");
+          showToast(isAppleMobile()
+            ? "Toque em Compartilhar e depois em Adicionar à Tela de Início"
+            : "Menu de três pontinhos do Chrome > Instalar aplicativo");
+        }
+        window.addEventListener("beforeinstallprompt", function (e) {
+          e.preventDefault();
+          deferredInstallPrompt = e;
+          updateInstallUi();
+        });
+        window.addEventListener("appinstalled", function () {
+          deferredInstallPrompt = null;
+          updateInstallUi();
+          showToast("Aplicativo instalado — procure o ícone na tela inicial");
+        });
+        elementById("btnInstall").addEventListener("click", requestInstall);
+        elementById("btnInstallBanner").addEventListener("click", requestInstall);
+        elementById("btnInstallDismiss").addEventListener("click", function () {
+          installBannerDismissed = true;
+          updateInstallUi();
+        });
+        elementById("docSearch").addEventListener("input", renderGeneratedPdfHistory);
+        updateInstallUi();
+
         /* ----- Navegação inferior e atalhos entre telas ----- */
         document.querySelectorAll("[data-nav]").forEach(function (btn) {
-          btn.addEventListener("click", function () { showView(btn.getAttribute("data-nav")); });
+          btn.addEventListener("click", function () {
+            haptic(10);
+            showView(btn.getAttribute("data-nav"));
+          });
         });
-        elementById("btnFabScan").addEventListener("click", startCamera);
+        elementById("btnFabScan").addEventListener("click", function () { haptic(16); startCamera(); });
         elementById("btnAddPage").addEventListener("click", startCamera);
         elementById("btnGoPages").addEventListener("click", function () { showView("pages"); });
         elementById("btnGoExport").addEventListener("click", function () { showView("export"); });
