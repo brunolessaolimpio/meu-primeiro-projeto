@@ -171,6 +171,15 @@
       .camera-fallback.show, .next-page-bar.show { display: block; }
       .camera-fallback p, .next-page-bar p { margin: 0; font-size: 0.96rem; }
       .camera-fallback .fallback-hint { color: var(--muted); font-size: 0.87rem; margin-top: 10px; }
+      /* Painel do envio quando o aparelho não libera anexar o arquivo. */
+      .share-fallback {
+        margin: 12px 0 0; padding: 16px;
+        border-radius: 16px; line-height: 1.5;
+        background: var(--surface); border: 1.5px solid var(--amber);
+      }
+      .share-fallback[hidden] { display: none; }
+      .share-fallback p { margin: 0; font-size: 0.96rem; }
+      .share-fallback .fallback-hint { color: var(--muted); font-size: 0.87rem; margin-top: 10px; }
       .fallback-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
       .fallback-btn {
         min-height: 52px; padding: 0 18px; border-radius: 14px;
@@ -669,9 +678,9 @@
           <div class="field">
             <label for="pdfQuality">Qualidade</label>
             <select id="pdfQuality">
-              <option value="alta" selected>Alta — texto nítido</option>
+              <option value="comprimido" selected>Comprimir até 1 MB — WhatsApp e e-mail</option>
+              <option value="alta">Alta — texto nítido (arquivo maior)</option>
               <option value="media">Média — arquivo menor</option>
-              <option value="comprimido">Comprimir até 1 MB — WhatsApp e e-mail</option>
             </select>
           </div>
           <button class="pdf-btn" id="btnPdf" type="button" disabled>
@@ -687,8 +696,20 @@
             Enviar pelo WhatsApp
           </button>
           <p class="pdf-result" id="pdfResult" role="status" hidden></p>
-          <p class="pdf-note">Todas as páginas entram em um único PDF, na ordem mostrada ao lado. Páginas deitadas giram a folha automaticamente. Na qualidade <strong>Comprimir até 1 MB</strong>, a resolução e a qualidade das imagens são reduzidas sozinhas até o arquivo caber em 1 MB. Todo PDF gerado fica salvo no histórico abaixo.</p>
-          <p class="pdf-note">Pelo WhatsApp, o PDF vai anexado pelo compartilhamento do aparelho — é só escolher o WhatsApp na lista. Se o aparelho não suportar anexar assim, o PDF é baixado e o WhatsApp abre para você anexar o arquivo na conversa.</p>
+          <!-- Aparece só se o aparelho/aplicativo não liberar anexar o
+               arquivo direto daqui. Nada de mensagem de texto sem o PDF:
+               o arquivo é baixado e a pessoa anexa na conversa. -->
+          <div class="share-fallback" id="shareFallback" aria-live="polite" hidden>
+            <p id="shareFallbackText"></p>
+            <div class="fallback-actions">
+              <button class="fallback-btn primary" id="btnShareRetry" type="button">Enviar o arquivo agora</button>
+              <button class="fallback-btn" id="btnShareDownload" type="button">Baixar o PDF de novo</button>
+              <button class="fallback-btn" id="btnShareDismiss" type="button">Fechar</button>
+            </div>
+            <p class="fallback-hint">Para anexar na mão: abra a conversa no WhatsApp, toque no clipe de anexar, escolha <strong>Documento</strong> e selecione o PDF baixado.</p>
+          </div>
+          <p class="pdf-note">Todas as páginas entram em um único PDF, na ordem mostrada ao lado. Páginas deitadas giram a folha automaticamente. A qualidade padrão é <strong>Comprimir até 1 MB</strong>: a resolução e a qualidade das imagens são reduzidas sozinhas até o arquivo caber em 1 MB. Todo PDF gerado fica salvo no histórico abaixo.</p>
+          <p class="pdf-note">Pelo WhatsApp, o PDF é <strong>sempre</strong> comprimido até 1 MB e vai anexado pelo compartilhamento do aparelho — é só escolher o WhatsApp na lista. Se este aparelho ou aplicativo não liberar anexar direto daqui, o PDF (já comprimido) é baixado para você anexar na conversa pelo clipe &gt; Documento. Nenhuma mensagem de texto é enviada sem o arquivo.</p>
         </section>
       </div>
 
@@ -2837,7 +2858,12 @@
           { maxDimension: 700, jpegQuality: 0.42 },
           { maxDimension: 550, jpegQuality: 0.36 },
           { maxDimension: 420, jpegQuality: 0.32 },
-          { maxDimension: 320, jpegQuality: 0.28 }
+          { maxDimension: 320, jpegQuality: 0.28 },
+          // Degraus extremos: só entram com muitas páginas. A prioridade
+          // do limite de 1 MB é caber, mesmo perdendo bastante nitidez.
+          { maxDimension: 240, jpegQuality: 0.24 },
+          { maxDimension: 180, jpegQuality: 0.20 },
+          { maxDimension: 140, jpegQuality: 0.18 }
         ]);
 
         /**
@@ -2909,10 +2935,14 @@
          * qualidade), salva o arquivo no histórico do app e mostra o
          * tamanho final. É o caminho único de Baixar, Compartilhar e
          * WhatsApp: o que foi gerado é exatamente o que fica salvo.
+         * @param {string} [requestedQualityId] - Qualidade forçada por quem
+         *   chama (o botão WhatsApp força "comprimido", para o arquivo ir
+         *   sempre com no máximo 1 MB, mesmo se o seletor estiver em outra
+         *   qualidade). Sem o parâmetro, vale o seletor da tela.
          * @returns {GeneratedPdf} O registro salvo no histórico.
          */
-        function generatePdfRecord() {
-          const qualityId = elementById("pdfQuality").value;
+        function generatePdfRecord(requestedQualityId) {
+          const qualityId = requestedQualityId || elementById("pdfQuality").value;
           let blob;
           let withinSizeLimit = null;
 
@@ -2979,53 +3009,102 @@
         }
 
         /**
-         * Compartilha um PDF do histórico pelo aparelho — é assim que ele
-         * vai anexado ao WhatsApp: a lista de compartilhamento do sistema
-         * aparece e a pessoa escolhe o WhatsApp (nenhum site consegue
-         * anexar arquivo direto numa conversa sem esse passo).
-         * Onde o aparelho não suporta compartilhar arquivos, o plano B é
-         * baixar o PDF e abrir o WhatsApp com uma mensagem pronta, para
-         * anexar o arquivo baixado na conversa.
+         * PDF aguardando uma nova tentativa de envio pelo painel de
+         * reserva: { record, file, viaWhatsApp }. Guardar o arquivo já
+         * pronto permite que o toque no botão "Enviar o arquivo agora"
+         * chame o compartilhamento na hora, sem gerar nada antes — alguns
+         * navegadores só aceitam compartilhar colado no toque da pessoa,
+         * e a geração do PDF pode consumir essa janela.
+         */
+        let pendingShare = null;
+
+        /**
+         * Esconde o painel de reserva do envio.
+         */
+        function hideShareFallback() {
+          elementById("shareFallback").hidden = true;
+        }
+
+        /**
+         * Plano B honesto quando o aparelho/aplicativo não libera anexar
+         * o arquivo direto daqui (acontece, por exemplo, dentro de
+         * aplicativos que embutem a página sem a permissão de
+         * compartilhamento): baixa o PDF já pronto e explica como anexar
+         * na conversa. Nunca abre o WhatsApp com uma mensagem de texto
+         * sem o arquivo — foi exatamente isso que confundiu: parecia que
+         * o documento tinha sido enviado, mas só foi texto.
+         * @param {GeneratedPdf} record - PDF a enviar.
+         * @param {?File} file - Arquivo pronto p/ nova tentativa, se houver.
+         * @param {boolean} viaWhatsApp - true quando veio do botão WhatsApp.
+         */
+        function showShareFallback(record, file, viaWhatsApp) {
+          pendingShare = { record: record, file: file, viaWhatsApp: viaWhatsApp };
+          downloadGeneratedPdf(record);
+          elementById("shareFallbackText").textContent =
+            "O PDF está pronto" +
+            (record.withinSizeLimit === true ? ", comprimido até 1 MB" : "") +
+            ": " + record.fileName + " (" + formatFileSize(record.sizeBytes) + "). " +
+            "Este aparelho ou aplicativo não liberou anexar o arquivo direto daqui" +
+            (viaWhatsApp ? " para o WhatsApp" : "") +
+            ", então já baixei o PDF para você anexar na conversa. " +
+            (navigator.share && file
+              ? "Se quiser, toque em \u201cEnviar o arquivo agora\u201d para tentar o envio direto mais uma vez."
+              : "");
+          // Sem Web Share API não há o que tentar de novo: some o botão.
+          elementById("btnShareRetry").hidden = !(navigator.share && file);
+          const panel = elementById("shareFallback");
+          panel.hidden = false;
+          panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          showToast("PDF baixado (" + formatFileSize(record.sizeBytes) +
+            ") — anexe na conversa pelo clipe > Documento");
+        }
+
+        /**
+         * Compartilha um PDF pelo aparelho — é assim que ele vai anexado
+         * ao WhatsApp: a lista de compartilhamento do sistema aparece e a
+         * pessoa escolhe o WhatsApp (nenhum site consegue anexar arquivo
+         * direto numa conversa sem esse passo).
+         *
+         * Dois cuidados aprendidos do uso real:
+         *   1. Vai SÓ o arquivo, sem título nem texto junto: alguns
+         *      aplicativos (o WhatsApp entre eles) descartam o anexo
+         *      quando recebem texto acompanhando.
+         *   2. Não usamos navigator.canShare() como porteiro: em alguns
+         *      aparelhos ele responde "não pode" mesmo podendo. Se existe
+         *      navigator.share, tentamos de verdade e só caímos no plano
+         *      B se a tentativa falhar.
          * @param {GeneratedPdf} record - PDF a enviar.
          * @param {boolean} viaWhatsApp - true quando veio do botão WhatsApp.
          */
         async function shareGeneratedPdf(record, viaWhatsApp) {
-          const file = new File([record.blob], record.fileName, { type: "application/pdf" });
-          const canShareFile = navigator.canShare && navigator.canShare({ files: [file] });
+          hideShareFallback();
+          let file = null;
+          try {
+            file = new File([record.blob], record.fileName, { type: "application/pdf" });
+          } catch (e) {
+            file = null; // navegador antigo sem construtor File
+          }
 
-          if (canShareFile) {
+          if (navigator.share && file) {
             try {
-              await navigator.share({
-                files: [file],
-                title: record.fileName.replace(/\.pdf$/, "")
-              });
+              await navigator.share({ files: [file] });
               showToast(viaWhatsApp
                 ? "Compartilhamento concluído — o PDF vai anexado"
                 : "PDF compartilhado");
+              return;
             } catch (e) {
               // Cancelar a lista de compartilhamento não é erro: o PDF
               // continua salvo no histórico para tentar de novo depois.
               if (e && e.name === "AbortError") {
                 showToast("Envio cancelado — o PDF ficou salvo no histórico");
-              } else {
-                showToast("Não foi possível compartilhar agora — o PDF ficou no histórico");
+                return;
               }
+              // Qualquer outra falha (permissão do aplicativo, janela do
+              // toque expirada etc.) cai no painel de reserva, que guarda
+              // o arquivo pronto para uma nova tentativa com toque fresco.
             }
-            return;
           }
-
-          // Plano B sem compartilhamento de arquivos.
-          downloadGeneratedPdf(record);
-          if (viaWhatsApp) {
-            const message = encodeURIComponent(
-              "Segue o documento " + record.fileName +
-              " (" + formatFileSize(record.sizeBytes) + "). " +
-              "Vou anexar o PDF baixado nesta conversa.");
-            window.open("https://api.whatsapp.com/send?text=" + message, "_blank", "noopener");
-            showToast("PDF baixado — anexe o arquivo na conversa do WhatsApp");
-          } else {
-            showToast("Compartilhamento não disponível aqui — PDF baixado e salvo no histórico");
-          }
+          showShareFallback(record, file, viaWhatsApp);
         }
 
         /**
@@ -3143,9 +3222,11 @@
 
         // O botão Compartilhar só aparece onde a Web Share API existe
         // (principalmente celulares). O do WhatsApp aparece sempre, porque
-        // tem plano B (baixar + abrir o WhatsApp). Nos dois, a geração é
-        // síncrona de propósito: compartilhar precisa acontecer colado no
-        // toque da pessoa, senão alguns navegadores bloqueiam.
+        // tem plano B (baixar o PDF comprimido e anexar na conversa). Nos
+        // dois, a geração é síncrona de propósito: compartilhar precisa
+        // acontecer colado no toque da pessoa, senão alguns navegadores
+        // bloqueiam — e se bloquearem, o painel de reserva oferece uma
+        // nova tentativa com o arquivo já pronto.
         if (navigator.share) elementById("btnShare").classList.add("show");
 
         elementById("btnShare").addEventListener("click", async function () {
@@ -3170,7 +3251,12 @@
           this.disabled = true;
           let record = null;
           try {
-            record = generatePdfRecord();
+            // WhatsApp é sempre comprimido até 1 MB, mesmo se o seletor
+            // de qualidade estiver em outra opção — e o seletor passa a
+            // mostrar isso, para a tela não dizer uma coisa e o arquivo
+            // ser outra.
+            elementById("pdfQuality").value = "comprimido";
+            record = generatePdfRecord("comprimido");
           } catch (e) {
             showStatus("Algo deu errado ao gerar o PDF. Tente reduzir a qualidade ou remover alguma página.");
           } finally {
@@ -3179,6 +3265,34 @@
           }
           if (record) await shareGeneratedPdf(record, true);
         });
+
+        /* ----- Painel de reserva do envio (arquivo pronto p/ retentar) ----- */
+        // O toque aqui chama o compartilhamento imediatamente, com o
+        // arquivo já gerado: é a segunda chance quando a primeira falhou
+        // porque a geração do PDF consumiu a janela do toque original.
+        elementById("btnShareRetry").addEventListener("click", function () {
+          if (!pendingShare || !pendingShare.file || !navigator.share) return;
+          const attempt = pendingShare;
+          navigator.share({ files: [attempt.file] }).then(function () {
+            hideShareFallback();
+            showToast(attempt.viaWhatsApp
+              ? "Compartilhamento concluído — o PDF vai anexado"
+              : "PDF compartilhado");
+          }).catch(function (e) {
+            if (e && e.name === "AbortError") {
+              showToast("Envio cancelado — o PDF baixado continua no aparelho");
+            } else {
+              showToast("Este aplicativo não libera anexar daqui — use o PDF baixado e anexe pelo clipe > Documento");
+            }
+          });
+        });
+        elementById("btnShareDownload").addEventListener("click", function () {
+          if (!pendingShare) return;
+          downloadGeneratedPdf(pendingShare.record);
+          showToast("PDF baixado (" + formatFileSize(pendingShare.record.sizeBytes) +
+            ") — anexe na conversa pelo clipe > Documento");
+        });
+        elementById("btnShareDismiss").addEventListener("click", hideShareFallback);
 
         /* ==================================================================
          * 10. Inicialização
